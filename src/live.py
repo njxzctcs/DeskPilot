@@ -55,6 +55,10 @@ KEYS = {
     "right": ("ArrowRight", "ArrowRight", 39),
     "up": ("ArrowUp", "ArrowUp", 38),
     "down": ("ArrowDown", "ArrowDown", 40),
+    "home": ("Home", "Home", 36),
+    "end": ("End", "End", 35),
+    "pageup": ("PageUp", "PageUp", 33),
+    "pagedown": ("PageDown", "PageDown", 34),
     "esc": ("Escape", "Escape", 27),
 }
 
@@ -62,7 +66,7 @@ KEYS = {
 def edit(s, p):
     action = p["action"]
     s.access(None)
-    rev = s.rev
+    rev = p.get("rev", s.rev)
     ws = connect(s, p.get("target"))
     try:
         with s.io:
@@ -79,7 +83,7 @@ def edit(s, p):
                     key=name,
                     code=code,
                     windowsVirtualKeyCode=vk,
-                    modifiers=2 if key == "select" else 0,
+                    modifiers=2 if key == "select" else (8 if p.get("shift") else 0),
                 )
                 request(
                     ws,
@@ -91,6 +95,13 @@ def edit(s, p):
                 request(ws, "Input.dispatchKeyEvent", type="keyUp", **args)
 
             guard()
+            if action == "wheel":
+                x, y, dy = (int(p[k]) for k in ("x", "y", "delta"))
+                if not (0 <= x <= 8192 and 0 <= y <= 8192 and abs(dy) <= 4096):
+                    raise ValueError("滚动参数无效")
+                request(ws, "Input.dispatchMouseEvent", type="mouseWheel",
+                        x=x, y=y, deltaX=0, deltaY=dy)
+                return {"text": "OK"}
             if action in (
                 "select",
                 "clear",
@@ -125,6 +136,10 @@ def edit(s, p):
 
 
 def stream(h, s, p):
+    fps = p.get("fps", 30)
+    if fps not in (3, 6, 15, 30):
+        raise ValueError("预览帧率不支持")
+    revision = p.get("rev", s.rev)
     ws = connect(s, p.get("target"))
     try:
         viewport = request(ws, "Page.getLayoutMetrics")["cssLayoutViewport"]
@@ -150,9 +165,11 @@ def stream(h, s, p):
                 everyNthFrame=1,
             )
             seq = 2
-            start = last = time.monotonic()
+            last = 0
+            quality = 70
+            slow = fast = 0
             ws.settimeout(1.0)
-            while s.online and time.monotonic() - start < 55:
+            while s.online and not s.transition and revision == s.rev:
                 try:
                     msg = json.loads(ws.recv())
                 except websocket.WebSocketTimeoutException:
@@ -163,7 +180,9 @@ def stream(h, s, p):
                 if msg.get("method") != "Page.screencastFrame":
                     continue
                 args = msg["params"]
-                time.sleep(max(0, last + 1 / 30 - time.monotonic()))
+                time.sleep(max(0, last + 1 / fps - time.monotonic()))
+                if revision != s.rev or s.transition:
+                    break
                 last = time.monotonic()
                 emit(
                     dict(
@@ -174,6 +193,17 @@ def stream(h, s, p):
                 )
                 send(ws, seq, "Page.screencastFrameAck", sessionId=args["sessionId"])
                 seq += 1
+                # A slow consumer should not force sustained high quality encoding.
+                if fps >= 15:
+                    blocked = time.monotonic() - last > 0.6 / fps
+                    slow = slow + 1 if blocked else 0
+                    fast = 0 if blocked else fast + 1
+                    if (slow >= 4 and quality > 50) or (fast >= 150 and quality < 70):
+                        quality += -10 if blocked else 10
+                        send(ws, seq, "Page.startScreencast", format="jpeg",
+                             quality=quality, maxWidth=1280, maxHeight=900, everyNthFrame=1)
+                        seq += 1
+                        slow = fast = 0
         except (OSError, ValueError, websocket.WebSocketException):
             pass
     finally:
@@ -191,7 +221,7 @@ def native_edit(s, p):
     from concurrent.futures import ThreadPoolExecutor
 
     op = p["action"]
-    rev = s.rev
+    rev = p.get("rev", s.rev)
 
     def apply():
         u = c.WinDLL("user32", use_last_error=True)

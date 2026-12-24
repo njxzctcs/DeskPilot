@@ -61,6 +61,7 @@ details>summary{font-size:13px;color:#435d6c}
 #offlineTip{padding:5vh 0;text-align:center;color:#647988}
 #sid:empty{display:none}
 #density{max-width:135px}
+@media(max-width:600px){#fps{max-width:108px}.foot>section{padding:6px 8px}#panel .row:has(#desc){display:none}#panel{gap:6px}}
 @media(max-width:1150px){:root{--rail:174px}article{padding:10px}button,input,select,.previewbar button,.previewbar select{padding:5px 8px;font-size:12px}aside{padding:12px 8px}#desc{font-size:11px}}
 @media(max-width:940px){
 main{display:flex;flex-direction:column;grid-template-columns:1fr}
@@ -77,13 +78,16 @@ header{height:38px}main{height:calc(100dvh - 38px)}#panel{gap:5px}article{paddin
 #panel .row:has(#desc){display:none}
 button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 }
+#stage:fullscreen.quiet #fullLabel,#stage:fullscreen.quiet #exitFull:not(:focus):not(:hover){opacity:0;pointer-events:none}
+#stage:fullscreen #fullLabel,#stage:fullscreen #exitFull{transition:opacity .18s}
+#fullLabel{pointer-events:none}
 </style>
-<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.3</span><small id="link">连接中</small><div class="grow"></div><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
+<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.4 β1</span><small id="link">连接中</small><div class="grow"></div><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
 <main><aside><div class="row"><h3 class="grow">工作空间</h3><button onclick="make.showModal()">＋ 新建</button></div><nav id="list"></nav><p class="muted">只有你能创建、启动和删除工作空间。关闭此页面不会停止桌面。<br><br>隐藏桌面仍可访问本机文件。请仅授权可信客户端。</p></aside>
 <article><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
 <div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
 <section class="console"><div class="row"><span id="desc" class="grow"></span><small id="sid"></small></div>
-<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="stopLive();next=0"><option value="0">预览关闭</option><option value="1" selected>节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
+<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
 <div id="tools" hidden style="margin-bottom:14px"><div class="row"><input id="url" class="grow" placeholder="https://… 或留空打开浏览器"><button id="webStart" onclick="openWeb()">启动浏览器</button><button onclick="navigate()">转到网址</button><button onclick="launch()">启动 EXE</button><button onclick="cmd('revoke_apps')">撤销应用授权</button></div>
 </div><div class="row previewbar">
 <label>预览大小 <select id="zoom" onchange="resizePreview()"><option value="56">适应窗口</option><option value="40">小</option><option value="28">迷你</option><option value="76">大</option></select></label>
@@ -101,7 +105,7 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 const $=x=>document.getElementById(x), pic=$('screen'), label={ai:'允许 AI',paused:'已暂停',manual:'人工接管'}
 const token=location.hash.slice(1)||sessionStorage.dp;sessionStorage.dp=token;history.replaceState(null,'','/')
 let seq=0,scope=0,queue=Promise.resolve(),ratio=1,measured=null;
-let id='',s,all=[],next=0,loading=false,timer,rev=0,scale=1,last=0
+let id=sessionStorage.lastDesk||'',s,all=[],next=0,loading=false,timer,rev=0,scale=1,last=0
 function notify(x){
  const raw=String(x).replace(/^step (\d+): /,'第 $1 步 · ').replace(/^error: /i,'')
  x=/Failed to fetch|NetworkError/i.test(raw)?'连接中断，恢复后将自动刷新。':/no browser|no open page|no such target/i.test(raw)?'找不到浏览器页面，请先启动浏览器。':/no window at/i.test(raw)?'这里没有可操作的窗口。':raw
@@ -113,7 +117,28 @@ new ResizeObserver(([entry])=>{
  const {width,height}=entry.contentRect
  if(width&&height){stage.style.setProperty('--sw',width+'px');stage.style.setProperty('--sh',height+'px')}
 }).observe(stage)
-let previousFps=null
+function changeRate(){
+ stopLive()
+ rev++
+ if(rateLimit())capture(true)
+}
+function rateLimit(){
+ return fps.value==='auto'?(s?.mode==='manual'?15:s?.mode==='ai'?3:1):Number(fps.value)
+}
+let previousFps=null,chromeTimer
+function revealBar(){
+ stage.classList.remove('quiet')
+ clearTimeout(chromeTimer)
+ if(document.fullscreenElement===stage)chromeTimer=setTimeout(()=>stage.classList.add('quiet'),2600)
+}
+stage.addEventListener('pointermove',e=>{if(e.clientY<58&&document.fullscreenElement===stage)revealBar()})
+document.addEventListener('fullscreenchange',revealBar)
+let pendingInput=null,activeJobs=0
+function invalidate(){
+ scope++;rev++;queue=Promise.resolve();pendingInput=null;activeJobs=0
+ releaseIme();stopLive();last=next=0
+}
+
 document.addEventListener('fullscreenchange',()=>{
  if(document.fullscreenElement!==stage&&previousFps!==null){
    fps.value=previousFps;previousFps=null;stopLive();next=0
@@ -141,7 +166,7 @@ async function takeoverFull(){
 function pref(key){return 'dp3:'+id+':'+key}
 function remember(){if(id&&!document.fullscreenElement)for(const el of [zoom,density,fps])localStorage.setItem(pref(el.id),el.value)}
 function recall(){
- for(const [el,def] of [[zoom,'56'],[density,'0'],[fps,'1']]){
+ for(const [el,def] of [[zoom,'56'],[density,'0'],[fps,'auto']]){
    el.value=localStorage.getItem(pref(el.id))||def;if(!el.value)el.value=def
  }
  resizePreview()
@@ -153,9 +178,9 @@ function resizePreview(){
  localStorage.setItem('deskpilot-preview-size',zoom.value)
 }
 zoom.value=localStorage.getItem('deskpilot-preview-size')||'56';resizePreview()
-function foldPreview(hide){if(hide)stopLive();
+function foldPreview(hide,save=true){if(save&&id)sessionStorage.setItem(pref('fold'),hide?'1':'0');
  stage.hidden=hide;expand.disabled=hide;fold.textContent=hide?'展开预览':'收起预览'
- if(hide){releaseIme();rev++;last=0;view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面'}
+ if(hide){invalidate();view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面'}
  else next=0
 }
 let closing=false
@@ -182,7 +207,7 @@ async function closeBrowser(){
      const check=await act('list_windows',query)
      if(!check)return
      if(!JSON.parse(check.text).some(a=>a.window_id===w.window_id)){
-        selectView('screenshot');viewPinned=false;notify('浏览器窗口已关闭，工作空间仍在运行。');return
+        selectView('screenshot');sessionStorage.removeItem(pref('view'));viewPinned=false;notify('浏览器窗口已关闭，工作空间仍在运行。');return
      }
    }
    selectView('screenshot');notify('窗口仍在，已返回桌面，请检查是否需要确认。')
@@ -190,19 +215,30 @@ async function closeBrowser(){
 }
 let viewPinned=false,autoPage=false,checkWindow=true,observedLaunch=''
 function selectView(value){
- viewPinned=true;autoPage=false;kind.value=value;changeView()
+ viewPinned=true;autoPage=false;kind.value=value;sessionStorage.setItem(pref('view'),value);changeView()
 }
-function changeView(){releaseIme();stopLive();target='';goPage.hidden=kind.value!=='screenshot';goDesk.hidden=kind.value==='screenshot';scope++;rev++;last=next=0;view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面';density.hidden=kind.value==='screenshot';pointer.hidden=true;measured=null}
-function reset(){viewPinned=false;autoPage=false;checkWindow=true;observedLaunch='';foldPreview(false);url.value='';density.value='0';kind.value='screenshot';changeView();$('status').textContent='';pic.removeAttribute('src');flowname.value='';steps.value='[{"op":"list_windows"}]'}
+function changeView(){invalidate();target='';goPage.hidden=kind.value!=='screenshot';goDesk.hidden=kind.value==='screenshot';view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面';density.hidden=kind.value==='screenshot';pointer.hidden=true;measured=null}
+function reset(){viewPinned=false;autoPage=false;checkWindow=true;observedLaunch='';foldPreview(false,false);url.value='';density.value='0';kind.value='screenshot';changeView();$('status').textContent='';pic.removeAttribute('src');flowname.value='';steps.value='[{"op":"list_windows"}]'}
 async function refresh(){
 let pending=++seq;let rows=await api('state');if(seq!==pending)return;all=rows
 let cur=rows.find(x=>x.id===id)||rows[0]
-const changed=cur?.id!==s?.id||cur?.online!==s?.online; if(changed)reset();else if(cur?.mode!==s?.mode){releaseIme();stopLive();scope++;last=next=0}
-s=cur;id=s?.id||'';$('link').textContent='● 本机在线';empty.hidden=!!s;panel.hidden=!s
+const changed=cur?.id!==s?.id||cur?.online!==s?.online; if(changed)reset();else if(cur?.revision!==s?.revision){
+ const frameTime=last
+ invalidate()
+ if(cur?.mode===s?.mode)last=frameTime
+}
+s=cur;id=s?.id||'';sessionStorage.lastDesk=id;$('link').textContent='● 本机在线';empty.hidden=!!s;panel.hidden=!s
 let nav=JSON.stringify(rows.map(x=>[x.id,x.name,x.online,x.mode,id]))
 if(list.dataset.v!==nav){list.dataset.v=nav;list.replaceChildren();for(let x of rows){let b=document.createElement('button');b.className=x.id===id?'active':'';b.textContent=x.name;let d=document.createElement('small');d.textContent=x.online?'● '+label[x.mode]:'○ 已停止';b.append(document.createElement('br'),d);b.onclick=()=>{if(id!==x.id){id=x.id;s=null;panel.hidden=true;reset();refresh()}};list.append(b)}}
 if(!s)return
-if(changed)recall()
+if(changed){
+ recall()
+ const saved=sessionStorage.getItem(pref('view'))
+ if(s.online&&['screenshot','browser_screenshot'].includes(saved)){
+  selectView(saved);autoPage=saved==='browser_screenshot'
+ }
+ if(sessionStorage.getItem(pref('fold'))==='1')foldPreview(true)
+}
 offlineTip.hidden=s.online
 stage.classList.toggle('manual',s.mode==='manual')
 badge.dataset.state=s.online?s.mode:'off'
@@ -230,6 +266,7 @@ async function cmd(op,args={}){
  try{
   const v=await api(op,args)
   if(op==='create')id=v
+  if(op==='stop'||op==='delete')sessionStorage.removeItem('dp3:'+key+':view')
   if(life)pendingOps.delete(key)
   await refresh();next=0;return v
  }catch(e){notify(e.message)}
@@ -241,12 +278,31 @@ function act(op,a={}){
  if(op==='edit'&&!target){notify('请等待网页预览加载后再操作');return Promise.resolve()}
  const cmdTarget=target
  const tag=scope,space=id,revision=s?.revision
+ // Merge only adjacent pending events for the same workspace and page.
+ const merge=op==='edit'&&['insert','wheel'].includes(a.action)
+ const prev=pendingInput
+ if(merge&&prev&&prev.tag===tag&&prev.target===target&&prev.rev===revision&&prev.data.action===a.action){
+   const old=prev.data
+   if(a.action==='insert'&&old.text.length+a.text.length<=1024){
+     old.text+=a.text;return prev.job
+   }
+   if(a.action==='wheel'&&old.x===a.x&&old.y===a.y&&Math.sign(old.delta)===Math.sign(a.delta)&&Math.abs(old.delta+a.delta)<=4096){
+     old.delta+=a.delta;return prev.job
+   }
+ }
+ const entry={tag,target,rev:revision,data:a}
+ pendingInput=merge?entry:null
+ activeJobs++
  const job=queue.then(async()=>{
-   if(scope!==tag||space!==id||s?.mode!=='manual'||revision!==s.revision)return
-   try{const r=['edit','native_edit'].includes(op)?await api(op,{...a,target:cmdTarget,rev:revision}):await api('run',{rev:revision,steps:Array.isArray(op)?op:[{op,...a}]});if(tag===scope){next=0;return r}}
-   catch(e){if(tag===scope)notify(e.message.includes('no window')?'这里没有窗口，请先启动浏览器或应用。':e.message)}
- })
- queue=job.catch(()=>{});return job
+   if(pendingInput===entry)pendingInput=null
+   if(scope!==tag||space!==id||s?.mode!=='manual'||revision!==s.revision||cmdTarget!==target)return
+   try{
+     const r=['edit','native_edit'].includes(op)?await api(op,{...a,target:cmdTarget,rev:revision}):await api('run',{rev:revision,steps:Array.isArray(op)?op:[{op,...a}]})
+     if(tag===scope){next=0;return r}
+   }catch(e){if(tag===scope)notify(e.message)}
+ }).finally(()=>{if(tag===scope)activeJobs--})
+ queue=entry.job=job.catch(()=>{})
+ return job
 }
 function address(){let value=url.value.trim();return !value?'about:blank':/^(https?:|about:)/i.test(value)?value:'https://'+value}
 async function openWeb(){
@@ -267,8 +323,8 @@ function launch(){let path=prompt('输入受信任 EXE 的绝对路径。单实�
 function writeText(text){
  return kind.value==='browser_screenshot'?act('edit',{action:'insert',text}):act('type_text',{text})
 }
-function keySend(key){
- if(kind.value==='browser_screenshot')return act('edit',{action:key})
+function keySend(key,shift=false){
+ if(kind.value==='browser_screenshot')return act('edit',{action:key,shift})
  if(key==='select'||key==='clear')return act('native_edit',{action:key})
 
  return act('key',{key})
@@ -280,7 +336,10 @@ let target='',controller=null,liveRetry=0,frameCount=0,since=0
 function stopLive(){
  controller?.abort();controller=null;$('rate').textContent='';liveRetry=0;next=0;frameCount=0;since=performance.now()
 }
-document.addEventListener('visibilitychange',()=>{stopLive()})
+document.addEventListener('visibilitychange',()=>{
+ invalidate()
+ if(!document.hidden)refresh().catch(()=>{})
+})
 window.addEventListener('pagehide',stopLive)
 function rate(){
  frameCount++
@@ -295,22 +354,22 @@ async function startLive(tid){
  const own=new AbortController();controller=own;since=performance.now();frameCount=0
  let seen=0,mark=0
  try{
- const response=await fetch('/',{method:'POST',signal:own.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({cmd:'stream',id,target:tid})})
+ const response=await fetch('/',{method:'POST',signal:own.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({cmd:'stream',id,target:tid,fps:rateLimit(),rev:s.revision})})
  if(!response.headers.get('content-type')?.includes('ndjson'))throw Error('无法连接流')
  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
  let buf=''
  while(controller===own){
    const {done,value}=await reader.read();if(done)break
    buf+=value
-   const lines=buf.split('\n');buf=lines.pop();if(lines.length>1)lines.splice(0,lines.length-1)
+   const lines=buf.split('\n');buf=lines.pop();if(lines.length>1){const latest=lines.reverse().find(l=>l.includes('"jpg"'));lines.splice(0,lines.length,latest||'{}')}
    for(const line of lines){
      const f=JSON.parse(line)
      if(!f.jpg){if(Date.now()-mark>1000)$('rate').textContent='静止 · 按需刷新';if(!seen&&Date.now()-last>3500)throw Error('暂无动态画面');continue}
      const img=new Image();img.src='data:image/jpeg;base64,'+f.jpg;await img.decode()
      if(controller!==own)return
-     scale=img.naturalWidth/f.width;ratio=1
+     scale=img.naturalWidth/f.width;ratio=Number(density.value)||1
      pic.src=img.src;last=mark=Date.now();seen++;rate()
-     $('status').textContent='网页直播 · '+img.naturalWidth+' × '+img.naturalHeight+' · 坐标校准 自动'
+     $('status').textContent='网页直播 · '+img.naturalWidth+' × '+img.naturalHeight+' · 坐标校准 '+(Number(density.value)?Math.round(ratio*100)+'%':'自动')
    }
  }
  }catch(e){if(controller===own){liveRetry=Date.now()+10000;notify('画面流暂不可用，已回退到截图预览')}}
@@ -320,8 +379,8 @@ async function capture(force=false){
  if(force)stopLive()
  if(controller)return
 
-if(backoff||closing||stage.hidden||!s?.online||(!force&&s.busy)||loading||document.hidden||(!force&&(!+fps.value||Date.now()<next)))return
-loading=true;let tag=rev;next=Date.now()+1000/Math.max(1,+fps.value)
+if(backoff||closing||stage.hidden||!s?.online||(!force&&(activeJobs||(s.busy&&s.mode==='ai'&&last&&Date.now()-last<2500)))||loading||document.hidden||(!force&&(!rateLimit()||Date.now()<next)))return
+loading=true;let tag=rev;next=Date.now()+1000/Math.max(1,rateLimit())
 try{
  if(checkWindow&&!viewPinned&&kind.value==='screenshot'&&s.browser==='chrome'&&!webStart.disabled){
    checkWindow=false
@@ -332,7 +391,7 @@ try{
    }
  }
  let r=await api('run',{steps:[{op:kind.value,max_width:1280}]});if(tag!==rev)return
-let v=JSON.parse(r.text);scale=v.scale||1;target=v.target_id||''
+let v=JSON.parse(r.text);const newTarget=v.target_id||'';if(target&&target!==newTarget){invalidate();tag=rev;measured=null}scale=v.scale||1;target=newTarget
 if(kind.value==='browser_screenshot'){
  const shape=v.width+'x'+v.height+'@'+scale
  if(!measured||measured.shape!==shape){
@@ -347,15 +406,15 @@ if(kind.value==='browser_screenshot'){
 }else ratio=1
 const frame=new Image();frame.src='data:'+r.image.mimeType+';base64,'+r.image.data;await frame.decode();if(tag!==rev)return
 pic.src='data:'+r.image.mimeType+';base64,'+r.image.data;view.hidden=false;placeholder.hidden=true;last=Date.now();$('status').textContent=new Date().toLocaleTimeString()+' · '+v.width+' × '+v.height+(kind.value==='browser_screenshot'?' · 坐标校准 '+Math.round(ratio*100)+'%':'')+(v.notes?.length?' · 部分窗口可能未绘制':'')
-if(+fps.value===30){
+if(rateLimit()>=3){
  if(kind.value==='browser_screenshot'&&target&&Date.now()>liveRetry)startLive(target)
  else rate()
 }
 }catch(e){if(tag===rev){
- if(autoPage&&kind.value==='browser_screenshot'){
-    autoPage=false;kind.value='screenshot';changeView();notify('暂时无法读取网页，已回到桌面。可点「适配网页」重试。');return
+ if(kind.value==='browser_screenshot'&&(autoPage||/no browser|no such target|no open page|no running|no active/i.test(e.message))){
+    autoPage=false;viewPinned=false;sessionStorage.removeItem(pref('view'));kind.value='screenshot';changeView();notify('暂时无法读取网页，已回到桌面。可点「适配网页」重试。');return
  }
- last=0;$('status').textContent='画面不可用 · '+e.message;view.hidden=true;placeholder.hidden=false;placeholder.textContent='暂无画面';next=Date.now()+4000}}finally{loading=false}}
+ releaseIme();last=0;$('status').textContent='画面不可用 · '+e.message;view.hidden=true;placeholder.hidden=false;placeholder.textContent='暂无画面';next=Date.now()+4000}}finally{loading=false}}
 function download(){if(!last)return;let a=document.createElement('a');a.download=id+(pic.src.startsWith('data:image/jpeg')?'.jpg':'.png');a.href=pic.src;a.click()}
 function coords(e){let b=pic.getBoundingClientRect();return {x:Math.floor((e.clientX-b.left)*pic.naturalWidth/b.width/scale/ratio),y:Math.floor((e.clientY-b.top)*pic.naturalHeight/b.height/scale/ratio)}}
 const ime=$('imeBridge')
@@ -395,30 +454,32 @@ pic.onkeydown=ime.onkeydown=e=>{
  if(s?.mode==='manual'&&e.ctrlKey&&!e.altKey&&!e.isComposing&&e.key.toLowerCase()==='a'){e.preventDefault();keySend('select');return}
  if(s?.mode!=='manual'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return
  if(e.key.length===1){if(e.target===ime)return;e.preventDefault();writeText(e.key)}
- else if(['Enter','Tab','Backspace','Delete','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
-   e.preventDefault();keySend(e.key.toLowerCase().replace('arrow','').replace('escape','esc'))
+ else if((kind.value==='browser_screenshot'&&['Home','End','PageUp','PageDown'].includes(e.key))||['Enter','Tab','Backspace','Delete','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();keySend(e.key.toLowerCase().replace('arrow','').replace('escape','esc'),e.shiftKey)
  }
 }
-let wheelTimer,delta=0
+
 pic.onwheel=e=>{
  if(s?.mode!=='manual'||!e.deltaY||e.ctrlKey||e.shiftKey||(!controller&&Date.now()-last>5000))return
- e.preventDefault();const tag=scope,screenTag=rev,p=coords(e)
- if(kind.value!=='screenshot'){p.x=Math.round((measured?.x||0)+(measured?.width||s.width)/2);p.y=Math.round((measured?.y||0)+(measured?.height||s.height)/2)}
- delta+=e.deltaY;clearTimeout(wheelTimer)
- wheelTimer=setTimeout(()=>{const clicks=-Math.sign(delta)*Math.max(1,Math.min(5,Math.round(Math.abs(delta)/120)));delta=0
- if(tag===scope&&screenTag===rev&&clicks)act('scroll',{...p,clicks})},70)
+ e.preventDefault()
+ const p=coords(e)
+ const units=e.deltaMode===1?16:e.deltaMode===2?pic.clientHeight:1
+ const delta=Math.sign(e.deltaY)*Math.max(1,Math.min(4096,Math.round(Math.abs(e.deltaY)*units)))
+ if(kind.value==='browser_screenshot')act('edit',{action:'wheel',...p,delta})
+ else act('scroll',{...p,clicks:-Math.sign(delta)*Math.max(1,Math.min(5,Math.round(Math.abs(delta)/120)))})
 }
+window.addEventListener('blur',releaseIme)
 let backoff=0
 async function poll(){
  if(!document.hidden)try{await refresh();backoff=0}catch(e){
-  if(!backoff){releaseIme();stopLive();scope++;rev++;last=0;panel.hidden=true;notify(e.message)}
+  if(!backoff){invalidate();panel.hidden=true;notify(e.message)}
   $('link').textContent='离线';backoff=Math.min(15000,backoff?backoff*2:1500)
  }
  setTimeout(poll,backoff||2400)
 }
 poll()
 async function pump(){
- try{await capture()}finally{setTimeout(pump,document.hidden||stage.hidden||!s?.online||!+fps.value||backoff?500:controller?250:Math.max(8,Math.min(100,next-Date.now())))}
+ try{await capture()}finally{setTimeout(pump,document.hidden||stage.hidden||!s?.online||!rateLimit()||backoff?500:controller?250:Math.max(8,Math.min(100,next-Date.now())))}
 }
 pump()
 </script></html>

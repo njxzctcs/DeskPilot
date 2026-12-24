@@ -16,3 +16,6 @@ connection.json
 *.key
 .vscode/
 .idea/
+
+/app/
+/release/

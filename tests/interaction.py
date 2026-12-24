@@ -2,7 +2,7 @@ import os, sys, time, subprocess, json, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-exe = os.environ.get("TEST_EXE", str(Path("DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("dist/app/DeskPilot.exe").resolve()))
 Path("work").mkdir(exist_ok=True)
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
@@ -55,6 +55,7 @@ try:
                 self.end_headers()
                 self.wfile.write(b"""<style>body{margin:0;height:400vh;background:white}button,input{position:absolute;left:40%;top:40%;width:20%;height:10%;background:red}input{top:60%;background:lime}</style>
             <button onclick="document.title='clicked'">test</button><input>
+            <div style="overflow:auto;position:absolute;top:10%;left:5%;width:24%;height:28%" onscroll="report('inner='+this.scrollTop)"><div style="height:250vh;background:silver"></div></div>
             <script>
             function report(t){fetch('/event?'+t)}
             report([innerWidth,innerHeight,devicePixelRatio])
@@ -132,6 +133,16 @@ try:
         page.wait_for_timeout(1500)
         page.keyboard.type("de")
         page.wait_for_timeout(650)
+        box = page.locator("#screen").bounding_box()
+        page.mouse.move(box["x"]+box["width"]*.15,box["y"]+box["height"]*.2)
+        for amount in (28,32,45,60):
+            page.mouse.wheel(0, amount)
+        page.wait_for_timeout(650)
+        assert any("inner=" in e and not e.endswith("=0") for e in events), events
+        assert not any("scroll=" in e for e in events), events
+        page.mouse.wheel(0, -360)
+        page.wait_for_timeout(650)
+        assert "/event?inner=0" in events, events
         page.locator("#screen").hover()
         page.mouse.wheel(0, 380)
         page.wait_for_timeout(500)

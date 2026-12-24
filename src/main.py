@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else HERE.parent
-DATA = Path(os.environ.get("DP_DATA", ROOT / "data")).resolve()
+DATA = Path(os.environ.get("DP_DATA", (ROOT.parent if ROOT.name.lower() == "app" else ROOT) / "data")).resolve()
 DATA.mkdir(exist_ok=True, parents=True)
 URL = "http://127.0.0.1:" + os.environ.get("DP_PORT", "8766")
 ENGINE = HERE / "engine.exe"
@@ -74,6 +74,24 @@ def setup():
                     s.mode = "paused"
         finally:
             e.close()
+
+
+def snapshot_result(v, fields=None):
+    # Keep false/zero (e.g. an unchecked control) and all nonempty labels.
+    if fields is not None:
+        require(isinstance(fields, list) and fields and all(
+            isinstance(k, str) and k in v for k in fields
+        ), "快照字段无效")
+        v = {k: v[k] for k in fields}
+    else:
+        v = {k: x for k, x in v.items() if x not in (None, "", [])}
+    for key in ("inputs", "links"):
+        if key in v:
+            v[key] = [
+                {k: val for k, val in row.items() if val not in (None, "")}
+                if isinstance(row, dict) else row for row in v[key]
+            ]
+    return v
 
 
 class Space:
@@ -261,7 +279,7 @@ class Space:
             v["links"] = (v.get("links") or [])[:12]
         return v, None
 
-    def run(self, steps, sid, full=False):
+    def run(self, steps, sid, full=False, expected=None, fields=None):
         require(
             isinstance(steps, list)
             and all(
@@ -271,7 +289,8 @@ class Space:
             "每一步都需要指定动作 op",
         )
         require(0 < len(steps) <= 30, "每批 1–30 步")
-        rev = self.rev
+        rev = self.rev if expected is None else expected
+        require(fields is None or steps[-1]["op"] == "browser_snapshot", "仅网页快照支持字段筛选")
         with self.io:
             self.busy = True
             try:
@@ -296,9 +315,14 @@ class Space:
                         for t in b["targets"]
                     ]
                 txt = dump(v)
+                if sid and a["op"] == "browser_snapshot":
+                    compact = dump(snapshot_result(v, fields))
+                    if not full or fields is not None:
+                        txt = compact
                 if sid and a["op"] in READ and not img:
-                    key = (sid, rev, dump(a))
-                    h = hashlib.sha256(txt.encode()).digest()
+                    key = (sid, rev, dump(a), dump(fields))
+                    canonical = compact if a["op"] == "browser_snapshot" else txt
+                    h = hashlib.sha256(canonical.encode()).digest()
                     if self.rev != rev:
                         raise ValueError("控制权已变化")
                     if not full and self.cache.get(key) == h:
@@ -436,6 +460,7 @@ def api(p, sid=None):
                 persist()
                 return k
             s = spaces[id]
+            require(p.get("rev", s.rev) == s.rev, "控制状态已改变，请重新操作")
             require(not s.transition, "正在启动或停止，请稍候")
             if op == "delete":
                 require(not s.online and not s.io.locked(), "请先停止")
@@ -476,6 +501,7 @@ def api(p, sid=None):
                 if op == "stop":
                     s.change("paused")
                 s.transition = op
+        expected = s.rev
     if op in ("start", "stop"):
         try:
             s.lifecycle(op)
@@ -491,6 +517,7 @@ def api(p, sid=None):
         )
         with s.io:
             s.access(None)
+            require(expected == s.rev, "控制状态已改变")
             s.call("launch_app", command=str(path), wait_window_ms=1000)
             s.note("启动 " + path.name)
             if p.get("allow"):
@@ -502,7 +529,7 @@ def api(p, sid=None):
             if not p["flow"]:
                 return list(s.cfg.get("flows", {}))
             p["steps"] = s.cfg["flows"][p["flow"]]
-        return s.run(p["steps"], sid, p.get("full"))
+        return s.run(p["steps"], sid, p.get("full"), expected, p.get("fields"))
     raise ValueError("未知操作")
 
 
@@ -624,8 +651,11 @@ TOOLS = [
     ),
     tool(
         "observe",
-        "Read bound desktop. Default list_windows. Prefer browser_snapshot. full=true bypasses unchanged detection.",
-        dict(query=action, full={"type": "boolean"}),
+        "Read bound desktop. Default list_windows. browser_snapshot supports fields to limit output. full=true forces refresh.",
+        dict(query=action, full={"type": "boolean"}, fields=dict(
+            type="array", minItems=1, items=dict(type="string", enum=[
+                "title","url","text","inputs","links","target_id","text_truncated"
+            ]))),
         [],
     ),
     tool(
@@ -674,7 +704,7 @@ def mcp():
             if m == "initialize":
                 r["result"] = dict(
                     protocolVersion=msg["params"]["protocolVersion"],
-                    serverInfo=dict(name="DeskPilot", version="0.3.0"),
+                    serverInfo=dict(name="DeskPilot", version="0.4.0-beta.1"),
                     capabilities=dict(tools={}),
                 )
             elif m == "tools/list":
@@ -706,7 +736,7 @@ def mcp():
                     elif name == "observe":
                         q = a.get("query", {"op": "list_windows"})
                         require(q["op"] in READ, "read only")
-                        v = send(cmd="run", steps=[q], full=a.get("full", False))
+                        v = send(cmd="run", steps=[q], full=a.get("full", False), fields=a.get("fields"))
                     elif name == "run":
                         v = send(cmd="run", steps=a["steps"])
                     else:
@@ -772,7 +802,7 @@ def serve():
     icon = pystray.Icon(
         "DeskPilot",
         im,
-        "DeskPilot",
+        "DeskPilot 0.4 beta",
         pystray.Menu(
             menu("打开控制台", show, default=True),
             menu("暂停全部 AI", lambda: api(dict(cmd="pause_all"))),

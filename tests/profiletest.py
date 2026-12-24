@@ -30,7 +30,7 @@ def check(i):
             raise Exception("duplicate owner")
         except ValueError:
             pass
-        run("open_browser", url="http://127.0.0.1:19867/")
+        run("open_browser", url=f"http://127.0.0.1:{port}/")
         run("browser_type", selector="#a", text="桌面" + sid)
         run("browser_click", selector="button")
         assert "桌面" + sid in run("browser_snapshot")["text"]
@@ -42,7 +42,7 @@ def check(i):
         do("start")
         do("ai")
         api(dict(cmd="bind", id=k), sid)
-        run("open_browser", url="http://127.0.0.1:19867/")
+        run("open_browser", url=f"http://127.0.0.1:{port}/")
         time.sleep(0.5)
         assert "桌面" + sid in run("browser_snapshot")["text"]
         do("manual")
@@ -66,7 +66,8 @@ class Page(http.server.BaseHTTPRequestHandler):
         )
 
 
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 19867), Page)
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+port = srv.server_port
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-with cf.ThreadPoolExecutor(3) as pool:
-    list(pool.map(check, [1, 2, 3]))
+with cf.ThreadPoolExecutor(5) as pool:
+    list(pool.map(check, range(1, 6)))
