@@ -4,15 +4,17 @@ from pathlib import Path
 import zipfile
 
 root = Path(__file__).resolve().parent
-dist = root / "dist05"
+dist = root / "dist06"
 app = dist / "app"
-runtime = app / "_runtime05"
+runtime = app / "_runtime06"
 for name in ("index.html", "engine.exe", "actions.json"):
     if (runtime / name).read_bytes() != (root / "src" / name).read_bytes():
         raise RuntimeError(f"Build is out of date: {name}")
+if (runtime / "NativeGuard.exe").read_bytes() != (root / "build/NativeGuard.exe").read_bytes():
+    raise RuntimeError("NativeGuard build is out of date")
 release = root / "release"
 release.mkdir(exist_ok=True)
-target = release / "DeskPilot-0.5.0-beta.1-Windows-x64.zip"
+target = release / "DeskPilot-0.6.0-alpha.1-Windows-x64.zip"
 files = [app / "DeskPilot.exe", dist / "Try-DeskPilot.cmd", *runtime.rglob("*")]
 docs = [root / name for name in ("README.md", "ENGINE-LICENSE", "TEST-REPORT.md")]
 docs.extend((root / "licenses").glob("*"))

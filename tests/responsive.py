@@ -4,7 +4,7 @@ from pathlib import Path
 Path("work").mkdir(exist_ok=True)
 from playwright.sync_api import sync_playwright
 
-exe = os.environ.get("TEST_EXE", str(Path("dist05/app/DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("dist06/app/DeskPilot.exe").resolve()))
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
 

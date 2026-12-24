@@ -402,6 +402,62 @@ def release(sid):
         sessions.pop(sid, None)
 
 
+def recover_native(space_id):
+    # Only a crashed helper can reach this fallback. Never switch a locked or unrelated desktop.
+    import ctypes as c
+    u = c.WinDLL("user32", use_last_error=True)
+    H = c.c_void_p
+    u.OpenDesktopW.restype = u.OpenInputDesktop.restype = H
+    active = u.OpenInputDesktop(0, False, 1)
+    if not active:
+        return
+    try:
+        name = c.create_unicode_buffer(256)
+        size = c.c_ulong()
+        if not u.GetUserObjectInformationW(H(active), 2, name, c.sizeof(name), c.byref(size)):
+            return
+        if name.value == "agentws-" + space_id:
+            home = u.OpenDesktopW("Default", 0, False, 0x100)
+            if home:
+                try:
+                    u.SwitchDesktop(H(home))
+                finally:
+                    u.CloseDesktop(H(home))
+    finally:
+        u.CloseDesktop(H(active))
+
+
+def native_session(s, expected, probe):
+    # No global lock during the switch. Reject every other operation on this space.
+    try:
+        with s.io:
+            require(s.rev == expected and s.online, "接管已取消")
+            guard = HERE / "NativeGuard.exe" if getattr(sys, "frozen", False) else ROOT / "build/NativeGuard.exe"
+            require(guard.is_file(), "缺少原生接管组件，请重新构建")
+            if not probe:
+                require(any(w.get("title") for w in s.call("list_windows")[0]["windows"]),
+                        "请先在工作空间打开浏览器或应用")
+            require(s.rev == expected, "控制状态已改变")
+            proc = subprocess.Popen([str(guard), s.id, str(os.getpid()), "probe" if probe else "take"],
+                                    creationflags=0x8000000)
+            result = proc.wait()
+            if not probe and result not in range(8):
+                recover_native(s.id)
+            errors = {
+                3: "请从当前 Windows 用户的默认桌面接管",
+                4: "无法打开此隐藏桌面",
+                5: "返回按钮或 Ctrl+Alt+F11 未就绪，已取消切换",
+                6: "Windows 拒绝切换桌面",
+                7: "已有原生接管正在进行",
+            }
+            require(result == 0, errors.get(result, "原生接管组件异常退出"))
+            return "预检通过，未切换桌面" if probe else "已返回原桌面，AI 仍处于暂停状态"
+    finally:
+        with lock:
+            s.transition = None
+            s.change("manual" if s.mode == "manual" else "paused")
+
+
 def api(p, sid=None):
     op = p["cmd"]
     id = p.get("id", "")
@@ -475,6 +531,15 @@ def api(p, sid=None):
             s = spaces[id]
             require(p.get("rev", s.rev) == s.rev, "控制状态已改变，请重新操作")
             require(not s.transition, "正在启动或停止，请稍候")
+            if op in ("native_probe", "native_take"):
+                require(s.online and s.mode == "manual", "请先人工接管")
+                require(p.get("rev") == s.rev, "请刷新后重试")
+                require(not any(x.transition == "native" for x in spaces.values()), "已有原生接管正在进行")
+                if op == "native_take":
+                    require("--test" not in sys.argv, "测试服务禁止切换屏幕")
+                    require(p.get("confirmed") is True, "需要确认双屏切换")
+                s.change("manual")
+                s.transition = "native"
             if op == "rename":
                 name = p["name"].strip()
                 require(0 < len(name) <= 40 and all(other is s or other.cfg["name"] != name
@@ -522,6 +587,8 @@ def api(p, sid=None):
                     s.change("paused")
                 s.transition = op
         expected = s.rev
+    if op in ("native_probe", "native_take") and not sid:
+        return native_session(s, expected, op == "native_probe")
     if op in ("start", "stop"):
         try:
             s.lifecycle(op)
@@ -730,7 +797,7 @@ def mcp():
             if m == "initialize":
                 r["result"] = dict(
                     protocolVersion=msg["params"]["protocolVersion"],
-                    serverInfo=dict(name="DeskPilot", version="0.5.0-beta.1"),
+                    serverInfo=dict(name="DeskPilot", version="0.6.0-alpha.1"),
                     capabilities=dict(tools={}),
                 )
             elif m == "tools/list":
@@ -828,7 +895,7 @@ def serve():
     icon = pystray.Icon(
         "DeskPilot",
         im,
-        "DeskPilot 0.5 beta",
+        "DeskPilot 0.6 alpha",
         pystray.Menu(
             menu("打开控制台", show, default=True),
             menu("暂停全部 AI", lambda: api(dict(cmd="pause_all"))),

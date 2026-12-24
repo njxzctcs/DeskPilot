@@ -3,6 +3,7 @@
 /build/
 /dist/
 /dist05/
+/dist06/
 /_runtime*/
 /DeskPilot.exe
 *.spec
