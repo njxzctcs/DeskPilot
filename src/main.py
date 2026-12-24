@@ -1,0 +1,818 @@
+from bridge import *
+import secrets, time, base64, hashlib, webbrowser, urllib.request, http.server, collections, re, traceback
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from urllib.parse import urlsplit
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else HERE.parent
+DATA = Path(os.environ.get("DP_DATA", ROOT / "data")).resolve()
+DATA.mkdir(exist_ok=True, parents=True)
+URL = "http://127.0.0.1:" + os.environ.get("DP_PORT", "8766")
+ENGINE = HERE / "engine.exe"
+CONFIG = DATA / "spaces.json"
+TOKEN = DATA / "connection.json"
+lock = threading.RLock()
+spaces = {}
+sessions = {}
+admin = secrets.token_urlsafe()
+agent = secrets.token_urlsafe()
+
+
+def save(path, val):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(dump(val), encoding="utf8")
+    tmp.replace(path)
+
+
+def persist():
+    save(CONFIG, {k: s.cfg for k, s in spaces.items()})
+
+
+def require(b, msg):
+    if not b:
+        raise ValueError(msg)
+
+
+def ident():
+    return secrets.token_hex(6)
+
+
+def getdir(id):
+    return DATA / "agent-workspace-windows" / id
+
+
+def load(path, default):
+    return (
+        json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else default
+    )
+
+
+READ = "list_windows list_apps browser_snapshot browser_targets ui_read ui_tree ui_find screenshot browser_screenshot".split()
+OPS = "open_browser browser_click browser_type browser_navigate click type_text key scroll focus_window move_window drag_window ui_invoke ui_set_value".split()
+
+
+def setup():
+    require(
+        hashlib.sha256(ENGINE.read_bytes()).hexdigest()
+        == "b440aa2344081d768ac0576df506e882475ba33566496c35ce8ba18a35de246e",
+        "引擎校验失败",
+    )
+    os.environ["DP_ENGINE_DATA"] = str(DATA)
+    os.environ.pop("AGENT_WORKSPACE_PERMISSIONS", None)
+    global schema
+    schema = load(HERE / "actions.json", {})
+    for k, cfg in load(CONFIG, {}).items():
+        require(re.fullmatch("dp[a-f0-9]{12}", k), "ID 无效")
+        spaces[k] = Space(k, cfg)
+    if spaces:
+        e = Engine(ENGINE)
+        try:
+            for row in e.call("list")[0]["workspaces"]:
+                if row["id"] in spaces and row["live"]:
+                    s = spaces[row["id"]]
+                    s.online = True
+                    s.mode = "paused"
+        finally:
+            e.close()
+
+
+class Space:
+    def __init__(self, id, cfg):
+        self.id = id
+        self.cfg = cfg
+        self.online = False
+        self.mode = "paused"
+        self.owner = None
+        self.io = threading.Lock()
+        self.e = None
+        self.history = collections.deque(maxlen=50)
+        self.pointer = None
+        self.clip = ""
+        self.rev = 0
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.cache = {}
+        self.transition = None
+        self.busy = False
+        self.allowed = False
+
+    def info(self):
+        return dict(
+            id=self.id,
+            **self.cfg,
+            online=self.online,
+            mode=self.mode,
+            owner=self.owner,
+            allowed=self.allowed,
+            pointer=self.pointer,
+            history=list(self.history)[:12],
+            busy=self.busy,
+            transition=self.transition,
+            revision=self.rev,
+        )
+
+    def note(self, txt):
+        self.history.appendleft(time.strftime("%H:%M:%S") + "  " + txt)
+
+    def change(self, mode):
+        self.mode = mode
+        self.cache.clear()
+        self.rev += 1
+        self.note({"ai": "允许 AI", "paused": "暂停", "manual": "人工接管"}[mode])
+
+    def call(self, op, **args):
+        if not self.e or self.e.p.poll() is not None:
+            self.e = Engine(ENGINE)
+        try:
+            return self.pool.submit(self.e.call, op, id=self.id, **args).result(
+                timeout=32
+            )
+        except TimeoutError:
+            self.e.p.kill()
+            self.e = None
+            self.change("paused")
+            raise ValueError("操作超时，已暂停，请检查窗口")
+
+    def access(self, sid, write=True):
+        require(self.online and not self.transition, "桌面未启动或正在切换状态")
+        if sid:
+            require(self.owner == sid and self.allowed, "尚未获得工作空间控制权")
+            require(self.mode == "ai", "已暂停或人工接管")
+
+        elif write:
+            require(self.mode == "manual", "请先接管")
+
+    def action(self, a, sid):
+        a = a.copy()
+        op = a.pop("op")
+        self.access(sid, op not in READ)
+        if op == "launch":
+            path = self.cfg.get("apps", {}).get(a["name"])
+            require(path and Path(path).is_file(), "应用未授权")
+            v, _ = self.call("launch_app", command=path, wait_window_ms=1000)
+            self.note("启动 " + a["name"])
+            return dict(app_id=v.get("app_id")), None
+        if op == "clip_set":
+            self.clip = str(a["text"])[:50000]
+            return "OK", None
+        if op == "clip_get":
+            return self.clip[:4000], None
+        if op == "clip_type":
+            op = "type_text"
+            a = {"text": self.clip}
+        if op == "wait":
+            time.sleep(max(0, min(float(a["ms"]), 2000)) / 1000)
+            return "OK", None
+        if op == "expect":
+            v, _ = self.call("browser_snapshot", max_text_chars=6000)
+            require(a["text"] in v["text"], "页面缺少预期文字")
+            return "OK", None
+        require(op in schema, "动作不可用")
+        require(
+            set(a) <= set(schema[op]), "参数不支持 " + str(set(a) - set(schema[op]))
+        )
+        if "url" in a:
+            require(
+                a["url"] == "about:blank"
+                or urlsplit(a["url"]).scheme in ("http", "https"),
+                "仅允许 http(s) 和空白页",
+            )
+        if op == "open_browser":
+            a["browser"] = self.cfg["browser"]
+        if op == "browser_snapshot":
+            a["max_text_chars"] = min(6000, a.get("max_text_chars", 1100))
+        if op == "ui_tree":
+            a["max_nodes"] = min(100, a.get("max_nodes", 32))
+        if op in ("browser_navigate", "browser_click", "browser_type"):
+            a["snapshot"] = False
+        if "window_id" in a:
+            require(
+                a["window_id"]
+                in [w["window_id"] for w in self.call("list_windows")[0]["windows"]],
+                "窗口不属于本桌面",
+            )
+        shot = op.endswith("screenshot")
+        if shot:
+            a["max_width"] = min(1920, max(240, a.get("max_width", 960)))
+            target = getdir(self.id) / "frame.png"
+            a["output_path"] = str(target)
+        try:
+            v, img = self.call(op, **a)
+        finally:
+            if shot:
+                target.unlink(missing_ok=True)
+        if shot:
+            require(img, "未获取画面")
+            return {
+                k: v[k]
+                for k in ("width", "height", "scale", "origin", "notes", "target_id")
+                if k in v
+            }, img
+        if op in ("click", "scroll"):
+            self.pointer = [a["x"], a["y"]]
+        if op not in READ:
+            self.note((sid or "用户") + " · " + op)
+            if isinstance(v, dict):
+                v = {
+                    k: v[k]
+                    for k in (
+                        "app_id",
+                        "target_id",
+                        "title",
+                        "url",
+                        "ok",
+                        "error",
+                        "success",
+                        "warning",
+                        "clicked",
+                        "typed",
+                        "reused",
+                    )
+                    if k in v
+                } or "OK"
+        if op == "list_windows":
+            v = [
+                {k: w[k] for k in ("window_id", "title", "x", "y", "width", "height")}
+                for w in v["windows"]
+                if w.get("title")
+            ]
+        if op == "browser_snapshot":
+            v = {
+                k: v.get(k)
+                for k in (
+                    "title",
+                    "url",
+                    "text",
+                    "inputs",
+                    "links",
+                    "target_id",
+                    "text_truncated",
+                )
+            }
+            v["inputs"] = [
+                {
+                    key: val
+                    for key, val in x.items()
+                    if key not in ("value", "defaultValue")
+                }
+                if isinstance(x, dict)
+                else x
+                for x in (v.get("inputs") or [])[:24]
+            ]
+            v["links"] = (v.get("links") or [])[:12]
+        return v, None
+
+    def run(self, steps, sid, full=False):
+        require(
+            isinstance(steps, list)
+            and all(
+                isinstance(step, dict) and isinstance(step.get("op"), str)
+                for step in steps
+            ),
+            "每一步都需要指定动作 op",
+        )
+        require(0 < len(steps) <= 30, "每批 1–30 步")
+        rev = self.rev
+        with self.io:
+            self.busy = True
+            try:
+                for i, a in enumerate(steps):
+                    require(rev == self.rev, "控制权已变化，停止后续步骤")
+                    v, img = self.action(a, sid)
+                    if isinstance(v, dict) and (
+                        v.get("error")
+                        or v.get("ok") is False
+                        or v.get("success") is False
+                    ):
+                        raise ValueError(str(v)[:240])
+                if sid and a["op"] == "browser_targets":
+                    v = [
+                        dict(
+                            id=t["target_id"],
+                            title=t["title"][:100],
+                            url=t["url"].split("?")[0][:200],
+                        )
+                        for b in v["browsers"]
+                        if b["running"]
+                        for t in b["targets"]
+                    ]
+                txt = dump(v)
+                if sid and a["op"] in READ and not img:
+                    key = (sid, rev, dump(a))
+                    h = hashlib.sha256(txt.encode()).digest()
+                    if self.rev != rev:
+                        raise ValueError("控制权已变化")
+                    if not full and self.cache.get(key) == h:
+                        txt = "UNCHANGED"
+                    if len(self.cache) > 128:
+                        self.cache.clear()
+                    self.cache[key] = h
+                if len(txt) > 5000:
+                    txt = txt[:5000] + "…[truncated]"
+                return dict(
+                    text=(f"{len(steps)} steps · " if len(steps) > 1 else "") + txt,
+                    image=img,
+                )
+            except Exception as ex:
+                self.note(
+                    "失败 · " + str(a.get("op", "?")) if isinstance(a, dict) else "失败"
+                )
+                raise ValueError(f"step {i + 1}: {ex}") from ex
+            finally:
+                self.busy = False
+
+    def lifecycle(self, op):
+        with self.io:
+            if op == "start":
+                require(not self.online, "已运行")
+                self.call(
+                    "start",
+                    acknowledge_hidden_workspace=True,
+                    width=self.cfg["width"],
+                    height=self.cfg["height"],
+                    open_viewer=False,
+                )
+                self.online = True
+                self.change("paused")
+            elif op == "stop":
+                require(self.online, "未运行")
+                self.change("paused")
+                # Allow Chromium to flush cookies and site storage before ending the job.
+                closed = False
+                for w in self.call("list_windows")[0]["windows"]:
+                    if w.get("class") == "Chrome_WidgetWin_1" and w.get("title"):
+                        try:
+                            self.call("close_window", window_id=w["window_id"])
+                            closed = True
+                        except ValueError:
+                            pass
+                if closed:
+                    time.sleep(1.25)
+                self.call("stop")
+                self.online = False
+                self.owner = None
+                self.allowed = False
+                self.pointer = None
+                self.clip = ""
+                self.cache.clear()
+                self.e.close()
+                self.e = None
+                self.pool.shutdown(wait=False)
+                self.pool = ThreadPoolExecutor(max_workers=1)
+            self.note(op)
+
+
+def release(sid):
+    with lock:
+        for s in spaces.values():
+            if s.owner == sid:
+                s.owner = None
+                s.rev += 1
+                s.cache.clear()
+                s.note("释放会话")
+        sessions.pop(sid, None)
+
+
+def api(p, sid=None):
+    op = p["cmd"]
+    id = p.get("id", "")
+    with lock:
+        if sid:
+            sessions[sid] = time.monotonic()
+            if op == "release":
+                release(sid)
+                return "OK"
+            if op == "ping":
+                return "OK"
+            if op == "list":
+                return [
+                    dict(
+                        id=k,
+                        name=s.cfg["name"],
+                        apps=list(s.cfg.get("apps", {})),
+                        mode=s.mode,
+                        busy=bool(s.owner),
+                        mine=s.owner == sid,
+                    )
+                    for k, s in spaces.items()
+                    if s.online and s.allowed and not s.transition
+                ]
+            if op == "bind":
+                s = spaces[id]
+                require(
+                    not s.transition and s.online and s.allowed and s.mode == "ai",
+                    "请在控制台允许 AI",
+                )
+                require(s.owner in (None, sid), "已被其他会话占用")
+                release(sid)
+                sessions[sid] = time.monotonic()
+                s.owner = sid
+                s.note("绑定 " + sid)
+                return dict(session=sid, id=id)
+            require(op == "run", "MCP 无管理权限")
+            s = next((s for s in spaces.values() if s.owner == sid), None)
+            require(s, "请先绑定工作空间")
+        else:
+            if op == "state":
+                return [s.info() for s in spaces.values()]
+            if op == "pause_all":
+                for s in spaces.values():
+                    if s.online:
+                        s.change("paused")
+                return "OK"
+            if op == "create":
+                name = p["name"].strip()
+                require(
+                    0 < len(name) <= 40
+                    and all(s.cfg["name"] != name for s in spaces.values()),
+                    "名称为空、重复或过长",
+                )
+                w, h = map(int, p["size"].split("x"))
+                require(800 <= w <= 1920 and 600 <= h <= 1080, "尺寸无效")
+                require(p["browser"] == "chrome", "浏览器无效")
+                k = "dp" + ident()
+                spaces[k] = Space(
+                    k, dict(name=name, width=w, height=h, browser=p["browser"])
+                )
+                persist()
+                return k
+            s = spaces[id]
+            require(not s.transition, "正在启动或停止，请稍候")
+            if op == "delete":
+                require(not s.online and not s.io.locked(), "请先停止")
+                s.pool.shutdown(wait=False)
+                del spaces[id]
+                persist()
+                return "OK"
+            if op in ("ai", "manual", "paused"):
+                require(s.online, "请先启动")
+                if op == "ai":
+                    s.allowed = True
+                s.change(op)
+                return "OK"
+            if op == "unbind":
+                s.change("paused")
+                s.allowed = False
+                if s.owner:
+                    release(s.owner)
+                return "OK"
+            if op == "revoke_apps":
+                s.cfg["apps"] = {}
+                persist()
+                return "OK"
+            if op == "save_flow":
+                require(re.fullmatch(r"[\w -]{1,40}", p["name"]), "工作流名称无效")
+                require(
+                    isinstance(p["steps"], list) and 0 < len(p["steps"]) <= 30,
+                    "请提供 1–30 个动作",
+                )
+                s.cfg.setdefault("flows", {})[p["name"]] = p["steps"]
+                persist()
+                return "OK"
+            if op == "del_flow":
+                del s.cfg["flows"][p["name"]]
+                persist()
+                return "OK"
+            if op in ("start", "stop"):
+                if op == "stop":
+                    s.change("paused")
+                s.transition = op
+    if op in ("start", "stop"):
+        try:
+            s.lifecycle(op)
+            return "OK"
+        finally:
+            with lock:
+                s.transition = None
+    if op == "launch" and not sid:
+        path = Path(p["path"].strip('" '))
+        require(
+            path.is_absolute() and path.suffix.lower() == ".exe" and path.is_file(),
+            "请选择已安装程序的完整 exe 路径",
+        )
+        with s.io:
+            s.access(None)
+            s.call("launch_app", command=str(path), wait_window_ms=1000)
+            s.note("启动 " + path.name)
+            if p.get("allow"):
+                s.cfg.setdefault("apps", {})[path.name] = str(path)
+                persist()
+        return "OK"
+    if op == "run":
+        if "flow" in p:
+            if not p["flow"]:
+                return list(s.cfg.get("flows", {}))
+            p["steps"] = s.cfg["flows"][p["flow"]]
+        return s.run(p["steps"], sid, p.get("full"))
+    raise ValueError("未知操作")
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def answer(self, data, mime="application/json", code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src data: blob: 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        )
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/" and self.headers.get("Host") == URL[7:]:
+            self.answer((HERE / "index.html").read_bytes(), "text/html")
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        try:
+            require(
+                self.headers.get("Host") == URL[7:]
+                and self.headers.get("Origin", URL) == URL,
+                "拒绝跨域",
+            )
+            t = self.headers.get("Authorization", "")
+            require(
+                t in ("Bearer " + admin, "Bearer " + agent), "请从托盘重新打开控制台"
+            )
+            n = int(self.headers["Content-Length"])
+            require(0 < n < 1000000, "请求过大")
+            p = json.loads(self.rfile.read(n))
+            sid = None
+            if t == "Bearer " + agent:
+                sid = p.pop("sid")
+                require(re.fullmatch("[0-9a-f]{12}", sid), "会话无效")
+            if sid is None and p.get("rev") is not None:
+                current = spaces.get(p.get("id"))
+                require(
+                    current and current.rev == p["rev"], "控制状态已改变，请重新操作"
+                )
+            if sid is None and p["cmd"] in ("edit", "stream", "native_edit"):
+                import live
+
+                space = spaces[p["id"]]
+                if p["cmd"] == "stream":
+                    return live.stream(self, space, p)
+                result = {
+                    "data": (
+                        live.native_edit if p["cmd"] == "native_edit" else live.edit
+                    )(space, p)
+                }
+            else:
+                result = {"data": api(p, sid)}
+        except Exception as e:
+            result = {"error": str(e)[:500] or "执行失败"}
+        try:
+            self.answer(dump(result).encode())
+        except OSError:
+            pass
+
+
+def local(p, role="admin"):
+    cfg = load(TOKEN, {})
+    require(cfg.get("url") == URL, "请先启动 DeskPilot")
+    req = urllib.request.Request(
+        URL, dump(p).encode(), {"Authorization": "Bearer " + cfg[role]}
+    )
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+        req, timeout=150
+    ) as r:
+        ans = json.load(r)
+    if "error" in ans:
+        raise ValueError(ans["error"])
+    return ans["data"]
+
+
+def tool(name, desc, props, required):
+    return dict(
+        name=name,
+        description=desc,
+        inputSchema=dict(
+            type="object",
+            properties=props,
+            required=required,
+            additionalProperties=False,
+        ),
+    )
+
+
+string = {"type": "string"}
+action = {
+    "type": "object",
+    "properties": {
+        "op": dict(
+            type="string",
+            enum=READ
+            + OPS
+            + ["launch", "clip_get", "clip_set", "clip_type", "wait", "expect"],
+        )
+    },
+    "required": ["op"],
+    "additionalProperties": True,
+}
+TOOLS = [
+    tool(
+        "workspace",
+        "List user-enabled desktops, bind one by id or release. Never creates or stops.",
+        dict(cmd=dict(type="string", enum=["list", "bind", "release"]), id=string),
+        ["cmd"],
+    ),
+    tool(
+        "observe",
+        "Read bound desktop. Default list_windows. Prefer browser_snapshot. full=true bypasses unchanged detection.",
+        dict(query=action, full={"type": "boolean"}),
+        [],
+    ),
+    tool(
+        "run",
+        'Execute 1-30 actions sequentially. Stop on failure. Only final result returned. Example [{"op":"open_browser","url":"about:blank"}].',
+        dict(steps=dict(type="array", items=action)),
+        ["steps"],
+    ),
+    tool(
+        "workflow",
+        "List saved flows with empty name, or run one by name.",
+        dict(name=string),
+        [],
+    ),
+    tool(
+        "help",
+        "Get action parameter names. e.g. browser_type uses CSS selector and text.",
+        dict(op=string),
+        ["op"],
+    ),
+]
+
+
+def mcp():
+    sid = ident()
+
+    def send(**d):
+        return local(dict(sid=sid, **d), "agent")
+
+    def heartbeat():
+        while True:
+            time.sleep(25)
+            try:
+                send(cmd="ping")
+            except Exception:
+                pass
+
+    threading.Thread(target=heartbeat, daemon=True).start()
+    try:
+        for line in sys.stdin.buffer:
+            msg = json.loads(line)
+            if "id" not in msg:
+                continue
+            r = dict(jsonrpc="2.0", id=msg["id"])
+            m = msg["method"]
+            if m == "initialize":
+                r["result"] = dict(
+                    protocolVersion=msg["params"]["protocolVersion"],
+                    serverInfo=dict(name="DeskPilot", version="0.3.0"),
+                    capabilities=dict(tools={}),
+                )
+            elif m == "tools/list":
+                r["result"] = dict(tools=TOOLS)
+            elif m == "ping":
+                r["result"] = {}
+            elif m == "tools/call":
+                try:
+                    p = msg["params"]
+                    name = p["name"]
+                    a = p.get("arguments", {})
+                    if name == "workspace":
+                        require(a["cmd"] in ("list", "bind", "release"), "invalid cmd")
+                        v = send(**a)
+                    elif name == "help":
+                        v = load(HERE / "actions.json", {}).get(
+                            a["op"],
+                            {
+                                "launch": "name as listed by workspace",
+                                "wait": "ms<=2000",
+                                "expect": "text",
+                                "clip_set": "text",
+                                "clip_type": "",
+                                "clip_get": "",
+                            }.get(a["op"], "unknown"),
+                        )
+                    elif name == "workflow":
+                        v = send(cmd="run", flow=a.get("name", ""))
+                    elif name == "observe":
+                        q = a.get("query", {"op": "list_windows"})
+                        require(q["op"] in READ, "read only")
+                        v = send(cmd="run", steps=[q], full=a.get("full", False))
+                    elif name == "run":
+                        v = send(cmd="run", steps=a["steps"])
+                    else:
+                        raise ValueError("unknown tool")
+                    if not isinstance(v, dict) or "text" not in v:
+                        v = {"text": dump(v)}
+                    content = [dict(type="text", text=v["text"])]
+                    if v.get("image"):
+                        content.append(v["image"])
+                    r["result"] = dict(content=content)
+                except Exception as ex:
+                    r["result"] = dict(
+                        isError=True, content=[dict(type="text", text=str(ex))]
+                    )
+            else:
+                r["error"] = dict(code=-32601, message="Unknown method")
+            sys.stdout.buffer.write((dump(r) + "\n").encode())
+            sys.stdout.buffer.flush()
+    finally:
+        try:
+            send(cmd="release")
+        except Exception:
+            pass
+
+
+def serve():
+    class Server(http.server.ThreadingHTTPServer):
+        allow_reuse_address = False
+
+    server = Server(("127.0.0.1", int(URL.split(":")[-1])), Handler)
+    setup()
+    save(TOKEN, dict(url=URL, admin=admin, agent=agent))
+
+    def expire():
+        while True:
+            time.sleep(15)
+            with lock:
+                for sid, t in list(sessions.items()):
+                    if t < time.monotonic() - 90:
+                        release(sid)
+
+    threading.Thread(target=expire, daemon=True).start()
+    if "--test" in sys.argv:
+        server.serve_forever()
+        return
+    import pystray
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (64, 64), "#102535")
+    g = ImageDraw.Draw(im)
+    g.rounded_rectangle((7, 9, 57, 46), 6, outline="#57e2bd", width=6)
+    g.line((17, 54, 47, 54), fill="white", width=5)
+
+    def show():
+        webbrowser.open(URL + "/#" + admin)
+
+    def quitapp(icon, item):
+        api(dict(cmd="pause_all"))
+        server.shutdown()
+        icon.stop()
+
+    menu = pystray.MenuItem
+    icon = pystray.Icon(
+        "DeskPilot",
+        im,
+        "DeskPilot",
+        pystray.Menu(
+            menu("打开控制台", show, default=True),
+            menu("暂停全部 AI", lambda: api(dict(cmd="pause_all"))),
+            menu("退出控制台（不停止桌面）", quitapp),
+        ),
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if "--quiet" not in sys.argv:
+        show()
+    icon.run()
+
+
+if __name__ == "__main__":
+    if "mcp" in sys.argv:
+        mcp()
+    elif "cli" in sys.argv:
+        requests = json.loads(sys.stdin.buffer.read())
+        sid = ident()
+        try:
+            for item in requests:
+                require(item["cmd"] in ("list", "bind", "run", "release"), "未知命令")
+                item["sid"] = sid
+                print(dump(local(item, "agent")))
+        finally:
+            local(dict(cmd="release", sid=sid), "agent")
+    else:
+        if getattr(sys, "frozen", False) and "--test" not in sys.argv:
+            import ctypes
+
+            kernel = ctypes.windll.kernel32
+            kernel.GetConsoleWindow.restype = ctypes.c_void_p
+            if kernel.GetConsoleProcessList((ctypes.c_ulong * 2)(), 2) == 1:
+                ctypes.windll.user32.ShowWindow(
+                    ctypes.c_void_p(kernel.GetConsoleWindow()), 0
+                )
+        try:
+            serve()
+        except OSError as ex:
+            if getattr(ex, "winerror", None) == 10048:
+                local(dict(cmd="state"))
+                webbrowser.open(URL + "/#" + load(TOKEN, {})["admin"])
+            else:
+                raise
