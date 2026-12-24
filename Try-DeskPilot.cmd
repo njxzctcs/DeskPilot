@@ -1,5 +1,8 @@
 @echo off
 setlocal
-set "DP_PORT=8767"
-set "DP_DATA=%~dp0beta-data"
-start "" "%~dp0app\DeskPilot.exe"
+set "DP_PORT=8768"
+set "DP_BASE=%~dp0"
+if exist "%~dp0dist05\app\_runtime05\index.html" set "DP_BASE=%~dp0dist05\"
+if not exist "%DP_BASE%app\_runtime05\index.html" exit /b 1
+set "DP_DATA=%DP_BASE%beta-data"
+start "" "%DP_BASE%app\DeskPilot.exe"

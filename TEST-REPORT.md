@@ -1,39 +1,36 @@
-# DeskPilot 0.4.0 Beta 1 测试记录
+# DeskPilot 0.5.0 Beta 1 测试报告
 
-本机 Windows x64，测试使用独立的临时目录和端口。所有耗时均为本次测量，无法保证其他电脑相同。长期测试仍在进行，本记录不代表正式版验收。
+Windows x64 本机测试，使用临时数据、独立端口和本地测试页面。结果只反映这次运行。
 
-| 测试 | 结果 |
+| 项目 | 结果 |
 | --- | --- |
-| 启停压力 | 开发构建中 3 个空空间轮换 200 次，每轮启动、接管、列出窗口、停止，中位 691 ms。第 200 轮服务进程约 33.23 MiB。退出后未见该测试的引擎残留 |
-| 低负载 | 无托盘测试服务在 5 秒采样内 CPU 约 0%，内存约 33 MiB。与 0.3 接近。未计入 Chrome 和引擎 |
-| 并发 | 5 个独立 Chrome 空间并行输入、截图、重启和存储恢复通过 |
-| 控制权 | 2 个临时空间轮换 100 次，过期版本写入均被拒绝，两个空间内的独立文本缓冲区保持原值。另测了中途暂停 MCP 批量操作 |
-| 输入 | 1280×800、1600×900、1920×1080 分别连续键入 500 个字符，验证完整文本和光标位置。中文合成、取消、全选、删除、Shift 选区及 Enter、Tab 通过 |
-| 滚轮 | 1600×900 验证嵌套滚动区、反向回顶和外层滚动。未测物理触控板手势 |
-| 动态页 | 目标 30 FPS 档，本地动态网页 4 秒采样约 29.25–29.5 FPS。按前端图片更新计数，不能代表端到端输入延迟或原生桌面帧率 |
-| 布局 | 1440×900、1024×680、800×500、390×760 循环调整视口，主面板无溢出。未实测跨物理显示器不同 DPI |
-| 原生控件 | 测试程序输入中文成功，前台窗口未改变 |
-| 升级 | 用 0.3 创建测试空间和工作流，写入 localStorage 及一个持久 Cookie。停止测试空间后用 0.4 读回成功。未迁移用户数据，真实网站登录仍取决于网站策略 |
-| 长时间运行 | 已启动 8 小时测试。两个临时空间，其中一个运行 Chrome 空白页，每分钟检查一次窗口、快照和进程资源。仅覆盖低负载，不代表长时间高帧率交互 |
+| 总览 | 读取会话和 AI 完成提示，按原文复制绑定指令。列表模式及模拟标签页隐藏后均未再次请求缩略图 |
+| 标签页 | 新建、切换、关闭通过。两个页面分别收到指定文字。另测 200 次激活命令，返回的 ID 均符合预期 |
+| 网页交互 | 右键、双击和拖动事件通过。选区复制使用模拟剪贴板，没有覆盖日常剪贴板 |
+| 连续输入 | 1,000 个字符及光标位置匹配。中文合成、取消、全选和删除通过 |
+| 预览 | 30 FPS 档的本地动态页 4 秒内平均 29.5 FPS。以浏览器画面更新计数 |
+| 布局 | 1440×900、1024×680、800×500、390×760 主面板均未溢出 |
+| 并发 | 五个独立 Chrome 工作空间并行输入、截图和重启恢复通过 |
+| 启停 | 300 轮空工作空间启停及窗口查询，中位 668 ms。末轮服务进程约 31.93 MiB，不含托盘、Chrome 和引擎 |
+| 控制权 | 两个临时空间轮换 200 次，过期写入被拒绝，文本缓冲区未串用 |
+| 升级 | 0.4 测试资料在 0.5 中读回，工作空间、工作流、localStorage 和持久 Cookie 均保留。没有操作用户资料 |
+| 长期测试 | 已启动 24 小时低负载测试，打包时尚未完成。每分钟采集两个临时空间的窗口、一个 Chrome 空白页快照及服务进程资源 |
 
-## MCP 返回体测量
+未覆盖所有网站的原生菜单、复杂拖放、物理键鼠、系统通知投递和跨显示器 DPI 变化。浏览器权限及页面本身会影响剪贴板和通知。旧版长期测试最后一条记录为 17481 秒，缺少完成记录，未计为通过。
 
-本地页面包含 8 个输入框和 8 个链接。用 o200k_base 统计单次快照文本，不包含工具描述和模型输出。完整格式 538 个 Token，默认精简 506 个，降幅约 6%。仅请求正文为 31 个，此时不返回控件和链接。默认精简未达到预期的 20% 降幅。相同字段的重复观察返回 UNCHANGED。
+## 在源码仓库复测
 
-## 复测
+安装 requirements.txt、Playwright、psutil 和系统 Chrome，运行 build.ps1 后从仓库根目录执行。测试日志、浏览器测试资料及截图不要公开分享。
 
-在仓库根目录完成构建，安装系统 Chrome、playwright、psutil。payload.py 还需 tiktoken。原生控件测试使用 .NET Framework 的 csc.exe，将 tests\Test.cs 以 /target:winexe 编译为 work\DpTest.exe。
-
-    $env:STRESS = '1'
+    $env:TAB_STRESS='1'
+    $env:STRESS='1'
+    python tests/dashboard.py
     python tests/editing.py
-    python tests/interaction.py
     python tests/qa.py
     python tests/responsive.py
+    python tests/interaction.py
+    python tests/ai_browser.py
     python tests/profiletest.py
-    python tests/payload.py
-    python tests/performance.py .\dist\app\DeskPilot.exe 200
-    python tests/isolation.py .\dist\app\DeskPilot.exe
-    python tests/soak.py --seconds 28800 --switches 100
-    python tests/upgrade.py <旧版程序路径> .\dist\app\DeskPilot.exe
-
-测试数据仅存放在 work 下。测试过程请保持电脑开机，长期测试末尾会停止该测试创建的临时桌面。不要把测试数据或使用后的程序目录打包分享。
+    python tests/performance.py .\dist05\app\DeskPilot.exe 300
+    python tests/soak.py --seconds 86400 --switches 200
+    python tests/upgrade.py <旧版程序路径> .\dist05\app\DeskPilot.exe

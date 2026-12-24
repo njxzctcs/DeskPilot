@@ -81,14 +81,27 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 #stage:fullscreen.quiet #fullLabel,#stage:fullscreen.quiet #exitFull:not(:focus):not(:hover){opacity:0;pointer-events:none}
 #stage:fullscreen #fullLabel,#stage:fullscreen #exitFull{transition:opacity .18s}
 #fullLabel{pointer-events:none}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(365px,100%),1fr));gap:14px;margin-top:14px}
+#cards.compact{grid-template-columns:1fr}
+#cards.compact img{display:none}
+#cards section{margin:0;min-width:0;padding:14px;display:grid;gap:10px}
+#cards img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#142a36;border-radius:8px;cursor:pointer}
+#cards strong{overflow-wrap:anywhere;font-size:17px}
+#cards small{color:#536b76}
+#tabs{display:flex;gap:4px;overflow:auto;align-items:center;padding-bottom:4px;flex:none}
+#tabs button{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;padding:4px 9px}
+#tabs button.selected,#overview.active{background:#d9f5ee;color:#06614e;border-color:#63bda7}
+#tabs button.selected{font-weight:600}
+#screen{touch-action:none}
+@media(max-width:600px){#stage{min-height:125px}header{padding:0 5px}header button{padding:4px 5px}#copyDesk{font-size:12px;padding:4px}}
 </style>
-<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.4 β1</span><small id="link">连接中</small><div class="grow"></div><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
+<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.5 β1</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
 <main><aside><div class="row"><h3 class="grow">工作空间</h3><button onclick="make.showModal()">＋ 新建</button></div><nav id="list"></nav><p class="muted">只有你能创建、启动和删除工作空间。关闭此页面不会停止桌面。<br><br>隐藏桌面仍可访问本机文件。请仅授权可信客户端。</p></aside>
-<article><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
-<div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
+<article><div id="board" hidden><div class="row"><h2 class="grow">工作空间总览</h2><small id="counts"></small><button id="bell" onclick="toggleBell()">开启通知</button><button id="layoutBtn" onclick="toggleLayout()">列表</button><button onclick="make.showModal()">新建</button></div><div id="cards"></div></div><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
+<div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><button id="copyDesk" onclick="copyInstruction(s)">复制 AI 指令</button><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
 <section class="console"><div class="row"><span id="desc" class="grow"></span><small id="sid"></small></div>
 <div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
-<div id="tools" hidden style="margin-bottom:14px"><div class="row"><input id="url" class="grow" placeholder="https://… 或留空打开浏览器"><button id="webStart" onclick="openWeb()">启动浏览器</button><button onclick="navigate()">转到网址</button><button onclick="launch()">启动 EXE</button><button onclick="cmd('revoke_apps')">撤销应用授权</button></div>
+<div id="tabs" hidden></div><div id="tools" hidden style="margin-bottom:14px"><div class="row"><input id="url" class="grow" placeholder="https://… 或留空打开浏览器"><button id="webStart" onclick="openWeb()">启动浏览器</button><button onclick="navigate()">转到网址</button><button onclick="launch()">启动 EXE</button><button onclick="cmd('revoke_apps')">撤销应用授权</button></div>
 </div><div class="row previewbar">
 <label>预览大小 <select id="zoom" onchange="resizePreview()"><option value="56">适应窗口</option><option value="40">小</option><option value="28">迷你</option><option value="76">大</option></select></label>
 <button id="fold" onclick="foldPreview(!stage.hidden)">收起预览</button><button onclick="stage.requestFullscreen()" id="expand">全屏</button>
@@ -217,10 +230,187 @@ let viewPinned=false,autoPage=false,checkWindow=true,observedLaunch=''
 function selectView(value){
  viewPinned=true;autoPage=false;kind.value=value;sessionStorage.setItem(pref('view'),value);changeView()
 }
-function changeView(){invalidate();target='';goPage.hidden=kind.value!=='screenshot';goDesk.hidden=kind.value==='screenshot';view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面';density.hidden=kind.value==='screenshot';pointer.hidden=true;measured=null}
-function reset(){viewPinned=false;autoPage=false;checkWindow=true;observedLaunch='';foldPreview(false,false);url.value='';density.value='0';kind.value='screenshot';changeView();$('status').textContent='';pic.removeAttribute('src');flowname.value='';steps.value='[{"op":"list_windows"}]'}
+function changeView(){invalidate();chosen='';tabs.hidden=true;url.dataset.dirty='';target='';goPage.hidden=kind.value!=='screenshot';goDesk.hidden=kind.value==='screenshot';view.hidden=true;placeholder.hidden=false;placeholder.textContent='等待画面';density.hidden=kind.value==='screenshot';pointer.hidden=true;measured=null}
+function reset(){tabs.replaceChildren();tabs.dataset.key='';tabList=[];lastPage='';viewPinned=false;autoPage=false;checkWindow=true;observedLaunch='';foldPreview(false,false);url.value='';density.value='0';kind.value='screenshot';changeView();$('status').textContent='';pic.removeAttribute('src');flowname.value='';steps.value='[{"op":"list_windows"}]'}
+const board=$('board'), cards=$('cards'), tabs=$('tabs')
+let overviewMode=false, thumbnailsBusy=false, tabList=[], chosen='',tabBusy=false,lastPage='',tabEpoch=0
+const reports={done:'AI 报告完成',help:'AI 请求接管',error:'AI 报告异常'}
+const seenReports=new Map()
+function bellOn(){
+ return localStorage.dpBell==='1'&&'Notification' in window&&Notification.permission==='granted'
+}
+async function toggleBell(){
+ if(bellOn())localStorage.dpBell='0'
+ else if('Notification' in window&&await Notification.requestPermission()==='granted')localStorage.dpBell='1'
+ else notify('请允许浏览器通知，仍可在本页查看消息。')
+ $('bell').textContent=bellOn()?'关闭通知':'开启通知'
+}
+$('bell').textContent=bellOn()?'关闭通知':'开启通知'
+function alertDesk(message,event){
+ notify(message)
+ if(bellOn()&&document.hidden){
+   try{new Notification('DeskPilot',{body:message,tag:event})}catch{}
+ }
+}
+function rail(rows){
+ let nav=JSON.stringify(rows.map(x=>[x.id,x.name,connection(x),id,overviewMode]))
+ if(list.dataset.v===nav)return
+ list.dataset.v=nav;list.replaceChildren()
+ for(const x of rows){
+  const b=button(x.name,()=>{if(overviewMode||id!==x.id)openDesk(x.id)})
+  b.className=!overviewMode&&x.id===id?'active':''
+  const d=document.createElement('small');d.textContent=(x.online?'● ':'○ ')+connection(x)
+  b.append(document.createElement('br'),d);list.append(b)
+ }
+}
+function connection(x){
+ if(!x.online)return '已停止'
+ if(x.transition)return '正在切换'
+ if(x.mode!=='ai')return label[x.mode]
+ return !x.owner?'等待绑定':x.busy?'执行中':'已连接'
+}
+function button(title,fn){
+ const el=document.createElement('button')
+ el.textContent=title;el.onclick=fn;return el
+}
+async function copyInstruction(x){
+ const text='请使用 DeskPilot MCP，绑定工作空间「'+x.name+'」，ID 为 '+x.id
+ try{await navigator.clipboard.writeText(text);notify('AI 指令已复制')}
+ catch{prompt('请复制指令',text)}
+}
+function openDesk(key){
+ overviewMode=false;board.hidden=true;$('overview').classList.remove('active')
+ id=key;s=null;panel.hidden=true;reset();refresh().catch(e=>notify(e.message))
+}
+function showOverview(){
+ if(overviewMode&&id)return openDesk(id)
+ invalidate();overviewMode=true;rail(all);panel.hidden=empty.hidden=true;board.hidden=false
+ $('overview').classList.add('active');drawCards();thumbnails()
+}
+function toggleLayout(){
+ const compact=cards.classList.toggle('compact')
+ $('layoutBtn').textContent=compact?'网格':'列表'
+ localStorage.dpCompact=compact?'1':'0'
+ if(!compact)thumbnails()
+}
+if(localStorage.dpCompact==='1')toggleLayout()
+function drawCards(){
+ $('counts').textContent=all.filter(x=>x.online).length+' / '+all.length+' 运行中'
+ const ordered=[...all].sort((a,b)=>Number(localStorage['pin'+b.id]||0)-Number(localStorage['pin'+a.id]||0))
+ const keep=new Set(ordered.map(x=>x.id))
+ for(const card of [...cards.children])if(!keep.has(card.id))card.remove()
+ ordered.forEach((x,i)=>{
+   let card=$(x.id)
+   if(!card){
+    card=document.createElement('section');card.id=x.id
+    card.innerHTML='<div class="row"><strong class="grow"></strong><span class="tag"></span></div><img alt="双击进入工作空间"><small></small><div class="row"></div>'
+    card.querySelector('img').ondblclick=()=>openDesk(x.id)
+   }
+   if(cards.children[i]!==card)cards.insertBefore(card,cards.children[i]||null)
+   card.querySelector('strong').textContent=x.name
+   card.querySelector('span').textContent=connection(x)
+   const img=card.querySelector('img')
+   img.hidden=!x.online
+   if(!x.online)img.removeAttribute('src')
+   card.querySelector('small').textContent=[x.owner?'会话 '+x.owner:'未绑定',reports[x.report?.status],x.history[0]?.slice(0,8)].filter(Boolean).join(' · ')
+   const bar=card.lastElementChild
+   const version=JSON.stringify([x.online,x.revision,x.name,x.transition,localStorage['pin'+x.id]])
+   if(bar.dataset.key===version)return
+   bar.dataset.key=version
+   async function operate(op,args={}){
+    if(bar.inert)return
+    bar.inert=true
+    try{await api(op,{id:x.id,rev:x.revision,...args});await refresh()}
+    catch(e){notify(e.message)}finally{bar.inert=false}
+   }
+   bar.replaceChildren(button('进入',()=>openDesk(x.id)),button('复制 AI 指令',()=>copyInstruction(x)))
+   if(x.online)bar.append(button('暂停',()=>operate('paused')),button('接管',async()=>{
+     await operate('manual')
+     if(overviewMode&&all.find(y=>y.id===x.id)?.mode==='manual')openDesk(x.id)
+   }))
+   else bar.append(button('启动',()=>operate('start')))
+   bar.append(button('重命名',()=>{const name=prompt('工作空间名称',x.name);if(name)operate('rename',{name})}),
+    button(+localStorage['pin'+x.id]?'取消置顶':'置顶',()=>{localStorage['pin'+x.id]=+localStorage['pin'+x.id]?0:Date.now();drawCards()}))
+ })
+}
+async function thumbnails(){
+ if(backoff||thumbnailsBusy||!overviewMode||document.hidden||cards.classList.contains('compact'))return
+ thumbnailsBusy=true
+ try{for(const x of all){
+   if(!overviewMode||document.hidden||cards.classList.contains('compact'))break
+   if(!x.online||x.busy||x.transition)continue
+   const img=$(x.id)?.querySelector('img'),box=img?.getBoundingClientRect()
+   if(!box||box.bottom<0||box.top>innerHeight)continue
+   try{
+    const r=await api('run',{id:x.id,rev:x.revision,steps:[{op:'screenshot',max_width:480}]})
+    if(overviewMode&&!document.hidden&&img.isConnected&&!img.hidden)img.src='data:'+r.image.mimeType+';base64,'+r.image.data
+   }catch{img.removeAttribute('src');img.alt='预览暂不可用'}
+ }}finally{thumbnailsBusy=false}
+}
+setInterval(thumbnails,3000)
+function showTab(tid){
+ changeView();chosen=tid;url.value=tabList.find(t=>t.id===tid)?.url||'';drawTabs()
+}
+async function tabAction(action,tid=target){
+ if(!tid||tabBusy||s?.mode!=='manual')return
+ if(action==='close'&&!confirm('关闭该标签页？未保存的内容可能丢失。'))return
+ const tag=scope,revision=s.revision
+ tabBusy=true;releaseIme()
+ try{
+   await queue
+   if(tag!==scope)return
+   const r=await api('edit',{rev:revision,target:tid,action})
+   if(tag!==scope)return
+   if(action==='close')tabList=tabList.filter(t=>t.id!==tid)
+   if(!r.target&&!tabList.length){selectView('screenshot');viewPinned=false;return}
+   const nextTab=action==='close'&&target!==tid?target:r.target
+   showTab(nextTab||tabList[0]?.id||'')
+   await syncTabs()
+ }catch(e){notify(e.message)}finally{tabBusy=false}
+}
+function drawTabs(){
+ tabs.hidden=kind.value!=='browser_screenshot'||!tabList.length||!s?.online
+ if(tabs.hidden)return
+ const manual=s.mode==='manual'
+ const key=JSON.stringify([manual,target||chosen,tabList])
+ if(tabs.dataset.key===key)return
+ tabs.dataset.key=key;tabs.replaceChildren()
+ if(manual)for(const [symbol,action,title] of [['←','back','后退'],['→','forward','前进'],['↻','reload','刷新网页'],['＋','new','新标签页']]){
+   const b=button(symbol,()=>tabAction(action));b.title=title;tabs.append(b)
+ }
+ for(const t of tabList){
+   const b=button(t.title||t.url||'新标签页',()=>manual?tabAction('activate',t.id):showTab(t.id))
+   b.title=t.url;b.dataset.tab=t.id;b.classList.toggle('selected',(target||chosen)===t.id);tabs.append(b)
+   if(manual){const close=button('×',()=>tabAction('close',t.id));close.title='关闭标签页';tabs.append(close)}
+ }
+}
+async function syncTabs(){
+ if(overviewMode||document.hidden||stage.hidden||!s?.online||kind.value!=='browser_screenshot'){tabs.hidden=true;return}
+ const tag=scope,epoch=++tabEpoch
+ try{
+   const rows=await api('tabs')
+   if(tag!==scope||epoch!==tabEpoch||document.hidden||stage.hidden)return
+   const added=tabList.length&&rows.find(t=>!tabList.some(old=>old.id===t.id))
+   tabList=rows
+   if(!rows.length){tabs.hidden=true;if(target||chosen){selectView('screenshot');viewPinned=false}return}
+   const present=rows.find(t=>t.id===(target||chosen))
+   const ai=s.mode==='ai'&&s.page!==lastPage&&rows.find(t=>t.id===s.page)
+   lastPage=s.page
+   if(ai||added||(!present&&(target||chosen)))showTab((ai||added||rows[0]).id)
+   else if(present&&document.activeElement!==url&&url.dataset.dirty!=='1')url.value=present.url
+   drawTabs()
+ }catch(e){if(tag===scope&&target)notify(e.message)}
+}
+url.oninput=()=>url.dataset.dirty='1'
 async function refresh(){
 let pending=++seq;let rows=await api('state');if(seq!==pending)return;all=rows
+for(const x of rows){
+ if(x.report&&seenReports.get(x.id)!==x.report.event){
+  seenReports.set(x.id,x.report.event)
+  alertDesk(x.name+' · '+reports[x.report.status],x.report.event)
+ }
+}
+if(overviewMode){$('link').textContent='● 本机在线';rail(rows);drawCards();return}
 let cur=rows.find(x=>x.id===id)||rows[0]
 const changed=cur?.id!==s?.id||cur?.online!==s?.online; if(changed)reset();else if(cur?.revision!==s?.revision){
  const frameTime=last
@@ -228,8 +418,7 @@ const changed=cur?.id!==s?.id||cur?.online!==s?.online; if(changed)reset();else 
  if(cur?.mode===s?.mode)last=frameTime
 }
 s=cur;id=s?.id||'';sessionStorage.lastDesk=id;$('link').textContent='● 本机在线';empty.hidden=!!s;panel.hidden=!s
-let nav=JSON.stringify(rows.map(x=>[x.id,x.name,x.online,x.mode,id]))
-if(list.dataset.v!==nav){list.dataset.v=nav;list.replaceChildren();for(let x of rows){let b=document.createElement('button');b.className=x.id===id?'active':'';b.textContent=x.name;let d=document.createElement('small');d.textContent=x.online?'● '+label[x.mode]:'○ 已停止';b.append(document.createElement('br'),d);b.onclick=()=>{if(id!==x.id){id=x.id;s=null;panel.hidden=true;reset();refresh()}};list.append(b)}}
+rail(rows)
 if(!s)return
 if(changed){
  recall()
@@ -253,7 +442,7 @@ if(launchEvent&&launchEvent!==observedLaunch){
  if(!viewPinned&&kind.value==='screenshot')checkWindow=true
 }
 document.querySelectorAll('[data-mode]').forEach(b=>{let on=b.dataset.mode===s.mode;b.classList.toggle('primary',on);b.setAttribute('aria-pressed',String(on))})
-$('fullLabel').textContent=s.name+' · '+label[s.mode]+' · Esc 退出全屏';$('title').textContent=s.name;badge.textContent=s.transition?(s.transition==='start'?'启动中':'停止中'):s.online?label[s.mode]:'已停止';desc.textContent=s.browser+' · '+s.width+' × '+s.height+' · '+id;sid.textContent=s.owner?'会话 '+s.owner:'无绑定';live.hidden=stopBtn.hidden=!s.online;start.hidden=del.hidden=s.online;tools.hidden=s.mode!=='manual';const historyText=s.history.join('\n')||'暂无操作';if(logs.textContent!==historyText)logs.textContent=historyText
+$('fullLabel').textContent=s.name+' · '+label[s.mode]+' · Esc 退出全屏';$('title').textContent=s.name;badge.textContent=s.transition?(s.transition==='start'?'启动中':'停止中'):s.online?label[s.mode]:'已停止';desc.textContent=s.browser+' · '+s.width+' × '+s.height+' · '+id;sid.textContent=[connection(s),s.owner,reports[s.report?.status]].filter(Boolean).join(' · ');live.hidden=stopBtn.hidden=!s.online;start.hidden=del.hidden=s.online;tools.hidden=s.mode!=='manual';const historyText=s.history.join('\n')||'暂无操作';if(logs.textContent!==historyText)logs.textContent=historyText
 let names=Object.keys(s.flows||{});let key=id+JSON.stringify(names);if(flows.dataset.k!==key){flows.dataset.k=key;flows.replaceChildren(new Option('选择工作流',''),...names.map(n=>new Option(n,n)))}
 pointer.hidden=!s.pointer||kind.value!='screenshot';if(!pointer.hidden){pointer.style.left=s.pointer[0]/s.width*100+'%';pointer.style.top=s.pointer[1]/s.height*100+'%'}
 }
@@ -265,7 +454,7 @@ async function cmd(op,args={}){
  if(life){pendingOps.add(key);for(const el of [start,stopBtn,del])el.disabled=true;badge.textContent=op==='start'?'启动中':op==='stop'?'停止中':'删除中'}
  try{
   const v=await api(op,args)
-  if(op==='create')id=v
+  if(op==='create'){if(overviewMode)openDesk(v);id=v}
   if(op==='stop'||op==='delete')sessionStorage.removeItem('dp3:'+key+':view')
   if(life)pendingOps.delete(key)
   await refresh();next=0;return v
@@ -274,7 +463,7 @@ async function cmd(op,args={}){
 }
 form.onsubmit=async e=>{e.preventDefault();if(await cmd('create',{name:namebox.value,size:size.value,browser:'chrome'})){make.close();namebox.value=''}}
 function act(op,a={}){
- if(op==='browser_click'&&target)a.target_id=target
+ if(['browser_click','browser_navigate'].includes(op)&&target)a.target_id=target
  if(op==='edit'&&!target){notify('请等待网页预览加载后再操作');return Promise.resolve()}
  const cmdTarget=target
  const tag=scope,space=id,revision=s?.revision
@@ -316,7 +505,7 @@ async function startBrowser(){
  if(JSON.parse(result.text).reused&&dest!=='about:blank'&&!await act('browser_navigate',{url:dest}))return
  selectView('browser_screenshot');foldPreview(false);notify('浏览器已打开，已切换到网页视图')
 }
-async function navigate(){if(!url.value.trim())return notify('请输入网址');if(await act('browser_navigate',{url:address()})){selectView('browser_screenshot');foldPreview(false)}}
+async function navigate(){if(!url.value.trim())return notify('请输入网址');const tid=target;if(await act('browser_navigate',{url:address()})){selectView('browser_screenshot');chosen=tid;foldPreview(false)}}
 url.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)navigate()}
 function launch(){let path=prompt('输入受信任 EXE 的绝对路径。单实例程序可能复用真实桌面上的窗口。');if(path)cmd('launch',{path,allow:confirm('允许 AI 今后按名称启动此应用？取消则仅启动一次。')})}
 
@@ -379,7 +568,7 @@ async function capture(force=false){
  if(force)stopLive()
  if(controller)return
 
-if(backoff||closing||stage.hidden||!s?.online||(!force&&(activeJobs||(s.busy&&s.mode==='ai'&&last&&Date.now()-last<2500)))||loading||document.hidden||(!force&&(!rateLimit()||Date.now()<next)))return
+if(overviewMode||tabBusy||backoff||closing||stage.hidden||!s?.online||(!force&&(activeJobs||(s.busy&&s.mode==='ai'&&last&&Date.now()-last<2500)))||loading||document.hidden||(!force&&(!rateLimit()||Date.now()<next)))return
 loading=true;let tag=rev;next=Date.now()+1000/Math.max(1,rateLimit())
 try{
  if(checkWindow&&!viewPinned&&kind.value==='screenshot'&&s.browser==='chrome'&&!webStart.disabled){
@@ -390,7 +579,7 @@ try{
      autoPage=true;kind.value='browser_screenshot';changeView();tag=rev
    }
  }
- let r=await api('run',{steps:[{op:kind.value,max_width:1280}]});if(tag!==rev)return
+ let r=await api('run',{steps:[{op:kind.value,max_width:1280,...(chosen&&kind.value==='browser_screenshot'?{target_id:chosen}:{})}]});if(tag!==rev)return
 let v=JSON.parse(r.text);const newTarget=v.target_id||'';if(target&&target!==newTarget){invalidate();tag=rev;measured=null}scale=v.scale||1;target=newTarget
 if(kind.value==='browser_screenshot'){
  const shape=v.width+'x'+v.height+'@'+scale
@@ -405,7 +594,7 @@ if(kind.value==='browser_screenshot'){
  ratio=Number(density.value)||Math.max(.5,Math.round(approx*4)/4)
 }else ratio=1
 const frame=new Image();frame.src='data:'+r.image.mimeType+';base64,'+r.image.data;await frame.decode();if(tag!==rev)return
-pic.src='data:'+r.image.mimeType+';base64,'+r.image.data;view.hidden=false;placeholder.hidden=true;last=Date.now();$('status').textContent=new Date().toLocaleTimeString()+' · '+v.width+' × '+v.height+(kind.value==='browser_screenshot'?' · 坐标校准 '+Math.round(ratio*100)+'%':'')+(v.notes?.length?' · 部分窗口可能未绘制':'')
+if(target&&!tabBusy){drawTabs();if(!tabList.length)syncTabs()}pic.src='data:'+r.image.mimeType+';base64,'+r.image.data;view.hidden=false;placeholder.hidden=true;last=Date.now();$('status').textContent=new Date().toLocaleTimeString()+' · '+v.width+' × '+v.height+(kind.value==='browser_screenshot'?' · 坐标校准 '+Math.round(ratio*100)+'%':'')+(v.notes?.length?' · 部分窗口可能未绘制':'')
 if(rateLimit()>=3){
  if(kind.value==='browser_screenshot'&&target&&Date.now()>liveRetry)startLive(target)
  else rate()
@@ -446,10 +635,70 @@ ime.oninput=e=>{
  if(!ending&&imeActive()&&value)writeText(value)
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseIme()})
-pic.onclick=e=>{if(s.mode!=='manual')return notify('请先人工接管');if(!controller&&Date.now()-last>5000)return notify('请先刷新');focusIme(e);let {x,y}=coords(e);if(kind.value==='screenshot')act('click',{x,y});else act('browser_click',{viewport_x:x,viewport_y:y})}
+let drag=null,skipClick=false
+function ready(){
+ if(s?.mode!=='manual'||overviewMode||document.hidden||stage.hidden){notify('请先人工接管');return false}
+ if(tabBusy||(!controller&&Date.now()-last>5000)){notify('请先刷新');return false}
+ return true
+}
+pic.onpointerdown=e=>{
+ skipClick=false;drag=null
+ if(e.button!==0||!ready())return
+ if(kind.value==='browser_screenshot'){
+   drag={scope,target,x:e.clientX,y:e.clientY,points:[coords(e)]}
+   pic.setPointerCapture(e.pointerId)
+ }
+}
+pic.onpointermove=e=>{
+ if(!drag||drag.scope!==scope||drag.target!==target||!(e.buttons&1))return
+ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4&&drag.points.length===1)return
+ if(drag.points.length>=34)drag.points=drag.points.filter((_,i)=>!(i%2))
+ drag.points.push(coords(e))
+}
+pic.onpointercancel=()=>{drag=null;skipClick=true}
+pic.onpointerup=e=>{
+ const d=drag;drag=null
+ if(!d)return
+ if(tabBusy||d.scope!==scope||d.target!==target){skipClick=true;return}
+ if(d.points.length>1){
+   skipClick=true;focusIme(e)
+   act('edit',{action:'gesture',points:d.points})
+ }
+}
+pic.oncontextmenu=e=>{
+ e.preventDefault();if(!ready())return
+ const point=coords(e)
+ if(target)act('edit',{action:'gesture',points:[point],right:true})
+ else act('click',{...point,button:'right'})
+}
+pic.onclick=e=>{
+ if(skipClick||!ready())return
+ focusIme(e)
+ const point=coords(e)
+ if(target)act('edit',{action:'gesture',points:[point],double:e.detail===2})
+ else act('click',point)
+}
+pic.onpaste=ime.onpaste=e=>{
+ if(!e.isTrusted||!ready()||composing)return
+ e.preventDefault()
+ const value=e.clipboardData.getData('text/plain')
+ if(value)writeText(value.slice(0,50000))
+}
+async function copySelected(){
+ const tag=scope
+ const result=await act('edit',{action:'copy'})
+ if(tag!==scope||!result?.selection)return
+ try{await navigator.clipboard.writeText(result.selection)}
+ catch{notify('请在浏览器中允许写入剪贴板')}
+}
 pic.onkeydown=ime.onkeydown=e=>{
  if(e.isComposing||composing||e.keyCode===229||e.key==='Process')return
  if(e.target===ime&&!imeActive()){e.preventDefault();releaseIme();return}
+ if(s?.mode==='manual'&&target&&e.ctrlKey&&!e.altKey&&!e.metaKey){
+   const ch=e.key.toLowerCase()
+   if(ch==='c'){e.preventDefault();copySelected();return}
+   if(ch==='z'||ch==='y'){e.preventDefault();act('edit',{action:ch==='y'||e.shiftKey?'redo':'undo'});return}
+ }
  if(e.key==='Escape'&&document.fullscreenElement){document.exitFullscreen();return}
  if(s?.mode==='manual'&&e.ctrlKey&&!e.altKey&&!e.isComposing&&e.key.toLowerCase()==='a'){e.preventDefault();keySend('select');return}
  if(s?.mode!=='manual'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return
@@ -471,15 +720,15 @@ pic.onwheel=e=>{
 window.addEventListener('blur',releaseIme)
 let backoff=0
 async function poll(){
- if(!document.hidden)try{await refresh();backoff=0}catch(e){
-  if(!backoff){invalidate();panel.hidden=true;notify(e.message)}
+ if(!document.hidden||bellOn())try{await refresh();if(!tabBusy&&!activeJobs)syncTabs();backoff=0}catch(e){
+  if(!backoff){invalidate();panel.hidden=true;alertDesk('控制台连接中断，正在重试','offline')}
   $('link').textContent='离线';backoff=Math.min(15000,backoff?backoff*2:1500)
  }
- setTimeout(poll,backoff||2400)
+ setTimeout(poll,backoff||(document.hidden?6000:2400))
 }
 poll()
 async function pump(){
- try{await capture()}finally{setTimeout(pump,document.hidden||stage.hidden||!s?.online||!rateLimit()||backoff?500:controller?250:Math.max(8,Math.min(100,next-Date.now())))}
+ try{await capture()}finally{setTimeout(pump,overviewMode||document.hidden||stage.hidden||!s?.online||!rateLimit()||backoff?500:controller?250:Math.max(8,Math.min(100,next-Date.now())))}
 }
 pump()
 </script></html>

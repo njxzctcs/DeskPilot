@@ -95,6 +95,66 @@ def edit(s, p):
                 request(ws, "Input.dispatchKeyEvent", type="keyUp", **args)
 
             guard()
+            if action in ("new", "activate", "close", "back", "forward", "reload"):
+                tid = p["target"]
+                if not tid:
+                    raise ValueError("请先打开网页")
+                if action == "new":
+                    tid = request(ws, "Target.createTarget", url="about:blank")["targetId"]
+                elif action == "activate":
+                    request(ws, "Target.activateTarget", targetId=tid)
+                elif action == "close":
+                    request(ws, "Target.closeTarget", targetId=tid)
+                    tid = None
+                elif action == "reload":
+                    request(ws, "Page.reload")
+                else:
+                    history = request(ws, "Page.getNavigationHistory")
+                    index = history["currentIndex"] + (-1 if action == "back" else 1)
+                    if not 0 <= index < len(history["entries"]):
+                        raise ValueError("没有更多历史记录")
+                    guard()
+                    request(ws, "Page.navigateToHistoryEntry", entryId=history["entries"][index]["id"])
+                s.note("用户 · " + action)
+                return {"target": tid}
+            if action == "copy":
+                selection = request(ws, "Runtime.evaluate", returnByValue=True,
+                    expression="""(()=>{const e=document.activeElement;
+                    if(e?.type==='password')return '';
+                    return (typeof e?.selectionStart==='number'?
+                    e.value.slice(e.selectionStart,e.selectionEnd):String(getSelection())).slice(0,50000)})()""")
+                guard()
+                text = selection["result"].get("value")
+                if not text:
+                    raise ValueError("请先选中普通文本")
+                return {"selection":text}
+            if action in ("undo","redo"):
+                request(ws,"Input.dispatchKeyEvent",type="rawKeyDown",key="z",code="KeyZ",
+                        modifiers=2 if action=="undo" else 10,windowsVirtualKeyCode=90,
+                        commands=[action])
+                request(ws,"Input.dispatchKeyEvent",type="keyUp",key="z",code="KeyZ",windowsVirtualKeyCode=90)
+                return {"text":"OK"}
+            if action == "gesture":
+                points = p["points"]
+                if not 1 <= len(points) <= 36:
+                    raise ValueError("拖动路径无效")
+                button = "right" if p.get("right") else "left"
+                count = 2 if p.get("double") else 1
+                def mouse(kind, point):
+                    request(ws,"Input.dispatchMouseEvent",type=kind,button=button,
+                            buttons=0 if kind=="mouseReleased" else (2 if button=="right" else 1),
+                            clickCount=count if kind!="mouseMoved" else 0,
+                            x=int(point["x"]),y=int(point["y"]))
+                mouse("mousePressed",points[0])
+                last=points[0]
+                try:
+                    for point in points[1:]:
+                        guard()
+                        mouse("mouseMoved",point)
+                        last=point
+                finally:
+                    mouse("mouseReleased",last)
+                return {"text":"OK"}
             if action == "wheel":
                 x, y, dy = (int(p[k]) for k in ("x", "y", "delta"))
                 if not (0 <= x <= 8192 and 0 <= y <= 8192 and abs(dy) <= 4096):

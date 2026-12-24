@@ -1,14 +1,23 @@
-# DeskPilot 0.4.0 Beta 1 · Windows x64
+# DeskPilot 0.5.0 Beta 1 · Windows x64
 
 本地控制台用于查看多个 Windows 工作空间、接管键鼠操作和管理 MCP 会话。工作空间由用户手动创建、启动、停止和删除。
 
 ## 试用
 
-解压后双击 `Try-DeskPilot.cmd`，从源码构建时双击 `dist/Try-DeskPilot.cmd`。该入口使用本机端口 8767 和同级的 `beta-data/`。试用空间初始为空，日常版本的登录资料和 MCP 配置保持原样。连接试用版 MCP 时，客户端也要设置 DP_PORT=8767 和 DP_DATA 指向同一个 beta-data 的绝对路径。
+解压后双击 `Try-DeskPilot.cmd`，从源码构建时双击 `dist05/Try-DeskPilot.cmd`。该入口使用本机端口 8768 和同级的 `beta-data/`。试用空间初始为空，日常版本的登录资料和 MCP 配置保持原样。连接试用版 MCP 时，客户端也要设置 DP_PORT=8768 和 DP_DATA 指向同一个 beta-data 的绝对路径。
 
 直接运行 app 目录中的 EXE 会使用默认端口 8766 和 app 同级的 data。不要让两个版本同时使用相同的端口或资料目录。试用时不要覆盖日常版本。
 
-## 本版改进
+## 0.5 新功能
+
+- 点击「总览」查看各工作空间，双击缩略图进入。网格模式约每 3 秒串行刷新可见卡片，列表模式、后台标签页和单个桌面视图停止缩略图刷新。可重命名、置顶、暂停和接管。
+- 「复制 AI 指令」只复制当前空间的名称和 ID 组成的一句话。示例为「请使用 DeskPilot MCP，绑定工作空间「教学工作」，ID 为 dp00eeb3b4d624」。复制不会自动授权或绑定。
+- 人工接管后打开 Chrome，在网页视图中切换、新建、关闭标签页或前进、后退、刷新。网页支持右键、双击和松开后回放拖动轨迹。浏览器原生菜单和系统对话框可能需要返回桌面查看。
+- 在网页预览中用 Ctrl+C 将选中的普通文本复制到本机，Ctrl+V 仅转发用户主动粘贴的纯文本。复制跳过标准密码框。AI 仍使用工作空间内独立的 clip_* 缓冲区。
+- MCP 的 workspace 工具支持 cmd=report 和 status=done、help 或 error。报告由 AI 主动发送。总览可选择开启后台浏览器通知，默认关闭。提醒能否显示取决于浏览器权限及系统设置。
+- 本版沿用按需观察和快照筛选。测试记录见 TEST-REPORT.md。
+
+## 已有操作
 
 - 自动帧率按暂停、AI 操作、人工接管分别采用 1、3、15 FPS。全屏接管目标 30 FPS。网页直播会随发送压力调整 JPEG 质量。收起预览或隐藏页面会停流。
 - 预览中的滚轮按指针位置滚动网页。快速输入按顺序合并相邻的待发送文字。支持网页 Home、End、Shift 选区和 Shift+Tab。全屏顶部控件自动淡出，移动鼠标到顶部可重新显示。
@@ -24,27 +33,27 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
 .\build.ps1
-.\dist\app\DeskPilot.exe
+.\dist05\app\DeskPilot.exe
 ```
 
-下文中的程序目录指构建后的 `dist\app`。更新构建前请先停止工作空间、退出程序并备份 app 同级的数据目录。构建脚本仅更新程序文件和试用入口。
+下文中的程序目录指构建后的 `dist05\app`。更新构建前请先停止工作空间、退出程序并备份 app 同级的数据目录。构建脚本仅更新程序文件和试用入口。
 
 ## 第一次使用
 
-1. 保持 DeskPilot.exe 和 _runtime04 在一起。双击 EXE 或双击托盘图标即可打开控制台。默认仅监听 127.0.0.1:8766，不自动开机启动。需要静默启动可加 --quiet。直接访问裸地址无法取得管理员令牌。
+1. 保持 DeskPilot.exe 和 _runtime05 在一起。双击 EXE 或双击托盘图标即可打开控制台。默认仅监听 127.0.0.1:8766，不自动开机启动。需要静默启动可加 --quiet。直接访问裸地址无法取得管理员令牌。
 2. 点击「新建」，填写名称、选择画布，新建空间仅启用 Chrome。点「启动」，初始为暂停。每个工作空间都有单独的浏览器目录，不共享真实浏览器登录。登录有效期由网站决定。
 3. 选择「人工接管」，点击「启动浏览器」。如需浏览网页，在地址栏填完整 https 网址并点「转到网址」。桌面预览空白时切到「浏览器页面」，点击使用网页坐标。网页截图不含地址栏和系统弹窗。可在「启动 EXE」中填写可信软件的绝对路径，选择本次运行或按程序名授权。避免单实例程序复用日常窗口。
-4. 点击「允许 AI」，在新 Codex 会话中说「请使用 deskpilot04 的 workspace list，绑定名为教学工作的桌面，只观察并报告窗口」。另一个独立 stdio 连接可以绑定其他空间。客户端若复用同一个 MCP 进程，多个聊天将共享该连接的绑定，请使用独立进程。每次绑定只有一个写入者，不提供强制抢占。
+4. 点击「允许 AI」，在新 Codex 会话中说「请使用 deskpilot05 的 workspace list，绑定名为教学工作的桌面，只观察并报告窗口」。另一个独立 stdio 连接可以绑定其他空间。客户端若复用同一个 MCP 进程，多个聊天将共享该连接的绑定，请使用独立进程。每次绑定只有一个写入者，不提供强制抢占。
 5. 右上角或托盘可暂停全部。暂停、接管、撤销绑定会阻止新的 AI 动作和后续批次步骤。已经发给程序的单步操作不能撤回。恢复后请 AI 重新观察。关闭标签页不会关闭工作空间，退出控制台前请先手动保存文件和停止不用的桌面。
 6. 「停止」会先尝试关闭 Chromium，随后强制结束工作空间进程。先保存文件。停止保留配置，删除会移除工作空间登记及工作流，磁盘上的独立浏览器数据和日志仍保留。不会自动创建或销毁工作空间。注销或重启系统后需手动启动。默认不共享剪贴板，clip_* 为独立内存文本缓冲区。
 
 ## MCP 和命令行
 
-以下命令适用于默认端口。通用 MCP 客户端选择 stdio，command 填 DeskPilot.exe 的绝对路径，args 填 ["mcp"]。如已使用 deskpilot 连接旧版，可给新版单独命名为 deskpilot04。在新版程序目录的 PowerShell 中执行下面的添加命令，然后新开 Codex 会话。
+以下命令适用于默认端口。通用 MCP 客户端选择 stdio，command 填 DeskPilot.exe 的绝对路径，args 填 ["mcp"]。如已使用 deskpilot 连接旧版，可给新版单独命名为 deskpilot05。在新版程序目录的 PowerShell 中执行下面的添加命令，然后新开 Codex 会话。
 
-    codex mcp add deskpilot04 -- (Resolve-Path .\DeskPilot.exe).Path mcp
+    codex mcp add deskpilot05 -- (Resolve-Path .\DeskPilot.exe).Path mcp
 
-停用新版集成可执行 `codex mcp remove deskpilot04`。若客户端未刷新，请重新启动客户端。独立 CLI 读取标准输入中的 JSON 请求数组，一次运行结束即释放绑定。
+停用新版集成可执行 `codex mcp remove deskpilot05`。若客户端未刷新，请重新启动客户端。独立 CLI 读取标准输入中的 JSON 请求数组，一次运行结束即释放绑定。
 
     '[{"cmd":"list"}]' | .\DeskPilot.exe cli
 
@@ -64,7 +73,7 @@ MCP 工具包括 workspace、observe、run、workflow、help。workspace 参数 
 
 ## 构建和复测
 
-使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 dist/app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
+使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 dist05/app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
 
 引擎采用 https://github.com/agent-sh/agent-workspace-windows/releases/tag/v0.3.0 的 Windows x64 发布文件。源码和许可见上游及 ENGINE-LICENSE。SHA-256 为 b440aa2344081d768ac0576df506e882475ba33566496c35ce8ba18a35de246e。请勿直接运行 engine.exe（上游另有安装逻辑）。本程序仅调用其 mcp 子命令。其他依赖许可证见 licenses。
 
@@ -88,5 +97,5 @@ MCP 工具包括 workspace、observe、run、workflow、help。workspace 参数 
 
 编辑网页请使用「浏览器页面」，点击目标文本框后可用 Ctrl+A 再按 Delete 或 Backspace。快捷键只在预览获得焦点时转发。跨域子框架和自绘编辑器可能不支持。桌面视图支持部分 Windows 标准编辑控件的全选，对不支持的控件会提示。
 
-全屏接管自动启用流畅档，目标 30 FPS。退出时恢复先前的帧率，包括预览关闭。普通全屏不改变帧率。浏览器页面通过 CDP 接收按需 JPEG 画面流，静止时不连续传图。普通桌面走逐帧截图，实际帧率受应用、分辨率和 CPU 影响。收起预览或隐藏控制台标签页停止推流。tests/editing.py 使用本地合成测试页验证选区、文本、Enter/Tab 事件、全屏接管及前端画面更新速率，不是显示器硬件帧率测试。构建目录为 _runtime04。
+全屏接管自动启用流畅档，目标 30 FPS。退出时恢复先前的帧率，包括预览关闭。普通全屏不改变帧率。浏览器页面通过 CDP 接收按需 JPEG 画面流，静止时不连续传图。普通桌面走逐帧截图，实际帧率受应用、分辨率和 CPU 影响。收起预览或隐藏控制台标签页停止推流。tests/editing.py 使用本地合成测试页验证选区、文本、Enter/Tab 事件、全屏接管及前端画面更新速率，不是显示器硬件帧率测试。构建目录为 _runtime05。
 

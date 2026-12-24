@@ -110,6 +110,8 @@ class Space:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.cache = {}
         self.transition = None
+        self.report = None
+        self.page = None
         self.busy = False
         self.allowed = False
 
@@ -124,6 +126,8 @@ class Space:
             pointer=self.pointer,
             history=list(self.history)[:12],
             busy=self.busy,
+            report=self.report,
+            page=self.page,
             transition=self.transition,
             revision=self.rev,
         )
@@ -218,6 +222,8 @@ class Space:
         finally:
             if shot:
                 target.unlink(missing_ok=True)
+        if sid and isinstance(v, dict) and (v.get("target_id") or a.get("target_id")):
+            self.page = v.get("target_id") or a["target_id"]
         if shot:
             require(img, "未获取画面")
             return {
@@ -429,12 +435,19 @@ def api(p, sid=None):
                 require(s.owner in (None, sid), "已被其他会话占用")
                 release(sid)
                 sessions[sid] = time.monotonic()
+                s.report = None
                 s.owner = sid
                 s.note("绑定 " + sid)
                 return dict(session=sid, id=id)
-            require(op == "run", "MCP 无管理权限")
+            require(op in ("run", "report"), "MCP 无管理权限")
             s = next((s for s in spaces.values() if s.owner == sid), None)
             require(s, "请先绑定工作空间")
+            if op == "report":
+                s.access(sid)
+                require(p.get("status") in ("done", "help", "error"), "状态无效")
+                s.report = dict(status=p["status"], event=ident())
+                s.note({"done":"AI 报告完成","help":"AI 请求接管","error":"AI 报告异常"}[p["status"]])
+                return "OK"
         else:
             if op == "state":
                 return [s.info() for s in spaces.values()]
@@ -462,6 +475,13 @@ def api(p, sid=None):
             s = spaces[id]
             require(p.get("rev", s.rev) == s.rev, "控制状态已改变，请重新操作")
             require(not s.transition, "正在启动或停止，请稍候")
+            if op == "rename":
+                name = p["name"].strip()
+                require(0 < len(name) <= 40 and all(other is s or other.cfg["name"] != name
+                        for other in spaces.values()), "名称为空、重复或过长")
+                s.cfg["name"] = name
+                persist()
+                return "OK"
             if op == "delete":
                 require(not s.online and not s.io.locked(), "请先停止")
                 s.pool.shutdown(wait=False)
@@ -509,6 +529,12 @@ def api(p, sid=None):
         finally:
             with lock:
                 s.transition = None
+    if op == "tabs" and not sid:
+        with s.io:
+            s.access(None, False)
+            return [dict(id=t["target_id"], title=t.get("title","")[:120], url=t.get("url","")[:2048])
+                    for b in s.call("browser_targets")[0]["browsers"] if b.get("running")
+                    for t in b["targets"] if t.get("target_id")]
     if op == "launch" and not sid:
         path = Path(p["path"].strip('" '))
         require(
@@ -645,8 +671,8 @@ action = {
 TOOLS = [
     tool(
         "workspace",
-        "List user-enabled desktops, bind one by id or release. Never creates or stops.",
-        dict(cmd=dict(type="string", enum=["list", "bind", "release"]), id=string),
+        "List enabled desktops, bind by id, release or report status (done/help/error) to the user.",
+        dict(cmd=dict(type="string", enum=["list", "bind", "release", "report"]), id=string, status=dict(type="string",enum=["done","help","error"])),
         ["cmd"],
     ),
     tool(
@@ -704,7 +730,7 @@ def mcp():
             if m == "initialize":
                 r["result"] = dict(
                     protocolVersion=msg["params"]["protocolVersion"],
-                    serverInfo=dict(name="DeskPilot", version="0.4.0-beta.1"),
+                    serverInfo=dict(name="DeskPilot", version="0.5.0-beta.1"),
                     capabilities=dict(tools={}),
                 )
             elif m == "tools/list":
@@ -717,7 +743,7 @@ def mcp():
                     name = p["name"]
                     a = p.get("arguments", {})
                     if name == "workspace":
-                        require(a["cmd"] in ("list", "bind", "release"), "invalid cmd")
+                        require(a["cmd"] in ("list", "bind", "release", "report"), "invalid cmd")
                         v = send(**a)
                     elif name == "help":
                         v = load(HERE / "actions.json", {}).get(
@@ -802,7 +828,7 @@ def serve():
     icon = pystray.Icon(
         "DeskPilot",
         im,
-        "DeskPilot 0.4 beta",
+        "DeskPilot 0.5 beta",
         pystray.Menu(
             menu("打开控制台", show, default=True),
             menu("暂停全部 AI", lambda: api(dict(cmd="pause_all"))),

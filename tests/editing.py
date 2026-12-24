@@ -2,7 +2,7 @@ import os, sys, time, subprocess, json, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-exe = os.environ.get("TEST_EXE", str(Path("dist/app/DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("dist05/app/DeskPilot.exe").resolve()))
 Path("work").mkdir(exist_ok=True)
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
@@ -224,11 +224,11 @@ try:
         page.keyboard.press("Delete")
         state("|0|0")
         if os.getenv("STRESS"):
-            text="aB9xy"*100
+            text="aB9xy"*200
             started=time.monotonic()
             page.keyboard.type(text)
-            state(text+"|500|500")
-            print("500 keys PASS", round(time.monotonic()-started, 2))
+            state(text+"|1000|1000")
+            print("1000 keys PASS", round(time.monotonic()-started, 2))
             page.keyboard.press("Control+a")
             page.keyboard.press("Delete")
             state("|0|0")
