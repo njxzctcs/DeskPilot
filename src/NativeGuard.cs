@@ -43,7 +43,51 @@ static class NativeGuard {
         string selected="", fingerprint="";
         bool busy,dirty,collapsed;
         long refreshAt;
-        int expandedWidth;
+        Button fold,zoom;
+        int percent=125;
+        float dpi;
+        void Fit(Rectangle bounds){
+            SuspendLayout();
+            int maxWidth=bounds.Width-40;
+            double scale=Math.Min(dpi*percent/100.0,maxWidth/590.0);
+            int h=(int)Math.Round(42*scale), gap=Math.Max(3,h/9);
+            Font=new Font("Microsoft YaHei UI",(float)(15*scale),FontStyle.Regular,GraphicsUnit.Pixel);
+            int width=Math.Min(maxWidth,(int)(1480*scale));
+            int bw=(int)(344*scale);
+            back.SetBounds(gap,gap,bw,h);
+            fold.SetBounds(back.Right+gap,gap,(int)(74*scale),h);
+            zoom.Text=percent+"%";
+            zoom.SetBounds(fold.Right+gap,gap,(int)(92*scale),h);
+            status.SetBounds(zoom.Right+gap,gap,Math.Max(0,width-zoom.Right-2*gap),h);
+            status.TextAlign=ContentAlignment.MiddleLeft;
+            status.Visible=!collapsed;
+            strip.Visible=tools.Visible=!collapsed;
+            foreach(Control c in tools.Controls){
+                c.Margin=new Padding(gap);
+                if(c==address)continue;
+                c.Size=new Size(Math.Max(h,TextRenderer.MeasureText(c.Text,Font).Width+4*gap),h);
+            }
+            int used=0;
+            foreach(Control c in tools.Controls)if(c!=address)used+=c.Width+gap*2;
+            int avail=width-used-4*gap;
+            bool wrap=avail<5*h;
+            if(wrap){
+                int nav=0;
+                for(int i=0;i<4;i++)nav+=tools.Controls[i].Width+gap*2;
+                avail=width-nav-4*gap;
+            }
+            address.Width=Math.Max(h*2,avail);
+            address.Margin=new Padding(gap,gap+Math.Max(0,(h-address.Height)/2),gap,gap);
+            tools.SetFlowBreak(address,wrap);
+            int row=h+gap*2;
+            strip.SetBounds(gap,row,width-2*gap,row+SystemInformation.HorizontalScrollBarHeight);
+            tools.SetBounds(gap,strip.Bottom,width-2*gap,row*(wrap?2:1)+gap);
+            ClientSize=collapsed?new Size(zoom.Right+gap,row):new Size(width,tools.Bottom);
+            Left=Math.Max(bounds.Left,Math.Min(Left,bounds.Right-Width));
+            Top=Math.Max(bounds.Top,Math.Min(Top,bounds.Bottom-Height));
+            fingerprint="";
+            ResumeLayout(true);
+        }
         Button Make(string label,Action action){
             var b=new Button{Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
                 Height=30,Padding=new Padding(4,2,4,2),FlatStyle=FlatStyle.Flat,
@@ -110,27 +154,37 @@ static class NativeGuard {
                 var ok=Make("启动",delegate{dlg.DialogResult=DialogResult.OK;});
                 ok.Location=new Point(434,74);
                 dlg.Controls.AddRange(new Control[]{new Label{Text="可信程序完整路径（默认仅本次启动）",Left=12,Top=10,Width=480},path,allow,ok});
+                dlg.Font=Font;
+                dlg.AutoScaleMode=AutoScaleMode.None;
+                int w=Math.Min(Screen.FromControl(this).WorkingArea.Width-50,Font.Height*37);
+                int unit=Font.Height+12;
+                dlg.ClientSize=new Size(w,unit*4+20);
+                dlg.Controls[0].SetBounds(12,8,w-24,unit);
+                path.SetBounds(12,unit+8,w-24,unit);
+                allow.SetBounds(12,2*unit+12,w-24,unit);
+                ok.AutoSize=false;ok.SetBounds(w-4*unit-12,3*unit+10,4*unit,unit);
                 if(dlg.ShowDialog(this)==DialogResult.OK)Send("exe","",path.Text,allow.Checked);
             }
         }
         void BuildTools(){
-            Font=new Font("Microsoft YaHei UI",9);
-            expandedWidth=Math.Min(1210,Screen.PrimaryScreen.WorkingArea.Width-65);
-            ClientSize=new Size(expandedWidth,150);
-            back.Dock=DockStyle.None;back.SetBounds(6,4,344,36);
-            var fold=Make("收起",delegate{});
-            fold.Location=new Point(356,4);
-            fold.Click+=delegate{
+            AutoScaleMode=AutoScaleMode.None;
+            using(var graphics=CreateGraphics())dpi=graphics.DpiX/96f;
+            back.Dock=DockStyle.None;
+            fold=Make("收起",delegate{
                 collapsed=!collapsed;fold.Text=collapsed?"展开":"收起";
-                ClientSize=collapsed?new Size(450,44):new Size(expandedWidth,150);
-                if(!collapsed)refreshAt=0;
-            };
-            status.SetBounds(455,9,expandedWidth-465,25);status.AutoEllipsis=true;
-            status.Text="可拖动标题栏 · 默认仅本次启动应用";
-            strip.SetBounds(6,44,expandedWidth-12,54);
-            tools.SetBounds(6,99,expandedWidth-12,50);
-            foreach(var row in new[]{tools,strip}){row.WrapContents=false;row.AutoScroll=true;}
-            address.Width=Math.Max(180,expandedWidth-660);address.Margin=new Padding(3,7,3,3);
+                Fit(Screen.FromControl(this).WorkingArea);
+                refreshAt=0;
+            });
+            zoom=Make("125%",delegate{
+                percent=percent==150?100:percent+25;
+                Fit(Screen.FromControl(this).WorkingArea);
+                refreshAt=0;
+            });
+            fold.AutoSize=zoom.AutoSize=false;
+            new ToolTip().SetToolTip(zoom,"点击切换工具栏大小：100% / 125% / 150%");
+            status.Text="点击百分比调整大小 · 拖动标题栏移动";
+            strip.WrapContents=false;strip.AutoScroll=true;
+            tools.WrapContents=true;tools.AutoScroll=false;
             address.TextChanged+=delegate{if(address.Focused)dirty=true;};
             address.KeyDown+=delegate(object o,KeyEventArgs e){
                 if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Send("go",selected,address.Text);}
@@ -142,7 +196,9 @@ static class NativeGuard {
                 Make("转到网址",delegate{Send("go",selected,address.Text);}),
                 Make("启动 EXE",StartExe),Make("撤销应用授权",delegate{Send("revoke");})
             });
-            Controls.AddRange(new Control[]{fold,status,strip,tools});
+            foreach(Control c in tools.Controls)if(c is Button)c.AutoSize=false;
+            Controls.AddRange(new Control[]{fold,zoom,status,strip,tools});
+            Fit(Screen.PrimaryScreen.WorkingArea);
         }
 
         public ExitBar() {
@@ -152,7 +208,7 @@ static class NativeGuard {
             Text="DeskPilot · 原生接管";
             back.Dock=DockStyle.Fill;back.Text="返回原桌面   Ctrl + Alt + F11";
             back.BackColor=Color.FromArgb(8,105,92);back.ForeColor=Color.White;
-            back.FlatStyle=FlatStyle.Flat;back.Font=new Font("Microsoft YaHei UI",10);
+            back.FlatStyle=FlatStyle.Flat;
             back.Click+=delegate{leave.Set();};Controls.Add(back);BuildTools();
             timer.Interval=200;
             timer.Tick+=delegate{
