@@ -2,7 +2,7 @@ import os, sys, time, subprocess, json, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-exe = os.environ.get("TEST_EXE", str(Path("dist06/app/DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("dist06a2/app/DeskPilot.exe").resolve()))
 Path("work").mkdir(exist_ok=True)
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
@@ -136,21 +136,12 @@ try:
         expect(page.locator("#fps")).to_have_value("6")
         click("退出全屏 · Esc")
         click("全屏接管")
-        expect(page.locator("#exitFull")).to_be_visible()
-        expect(page.locator("#fullLabel")).to_contain_text("人工接管")
-        expect(page.locator("#fps")).to_have_value("30")
-        expect(page.locator("#status")).to_contain_text("网页直播")
-        click("退出全屏 · Esc")
+        expect(page.locator("#nativeGo")).to_be_enabled(timeout=12000)
+        click("取消")
         expect(page.locator("#badge")).to_have_text("人工接管")
         expect(page.locator("#fps")).to_have_value("6")
-        page.select_option("#fps", "0")
-        click("全屏接管")
-        expect(page.locator("#fps")).to_have_value("30")
-        page.locator("#screen").focus()
-        page.keyboard.press("Escape")
-        expect(page.locator("#fps")).to_have_value("0")
         page.select_option("#fps", "1")
-        print("fullscreen fps PASS")
+        print("native takeover readiness PASS")
         page.wait_for_selector("#tools")
         assert page.locator("#typing").count() == 0
         assert tool(c, "run", steps=[dict(op="type_text", text="bad")]).get("isError")
@@ -264,7 +255,7 @@ try:
         )
         assert "网页直播" in page.locator("#status").inner_text()
         hit(0.65)
-        click("全屏接管")
+        click("全屏")
         expect(page.locator("#exitFull")).to_be_visible()
         page.wait_for_timeout(400)
         hit(0.65)

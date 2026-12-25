@@ -16,7 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--seconds", type=int, default=28800)
 parser.add_argument("--switches", type=int, default=100)
 args = parser.parse_args()
-exe = Path(os.environ.get("TEST_EXE", "dist06/app/DeskPilot.exe")).resolve(strict=True)
+exe = Path(os.environ.get("TEST_EXE", "dist06a2/app/DeskPilot.exe")).resolve(strict=True)
 Path("work").mkdir(exist_ok=True)
 base = Path(tempfile.mkdtemp(dir="work", prefix="soak-")).resolve()
 with socket.socket() as sock:

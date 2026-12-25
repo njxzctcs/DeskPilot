@@ -1,4 +1,4 @@
-# DeskPilot 0.6.0 Alpha 1 · Windows x64
+# DeskPilot 0.6.0 Alpha 2 · Windows x64
 
 本地控制台用于查看多个 Windows 工作空间、接管键鼠操作和管理 MCP 会话。工作空间由用户手动创建、启动、停止和删除。
 
@@ -6,17 +6,17 @@
 
 本功能会将本次 Windows 会话的所有显示器切到同一个隐藏桌面。请先保存日常桌面及工作空间中的内容。实际切换和异常返回还需在物理机器上验证，第一次请用无重要数据的测试页面。
 
-1. 从下方试用入口打开控制台，手动创建并启动试用工作空间，点击「人工接管」，启动 Chrome。
-2. 点「原生接管」，核对名称和 ID。先点「仅检查返回功能」，这一步不会切换屏幕。
-3. 确认已保存工作后，再点「确认切换全部屏幕」。窗口留在原有工作空间，Chrome 不会重启。此功能不会把日常 Chrome 的密码、Cookie 或登录资料带入工作空间。
-4. 使用悬浮栏或 Ctrl + Alt + F11 返回。试用版在 120 秒后尝试自动返回。若出现系统锁屏或权限确认界面，先完成系统操作。隐藏桌面可能没有任务栏和开始菜单。
-5. 返回后控制台保持人工接管或暂停，只有手动允许 AI 后才能继续。现有的全屏接管仍可用于只占用一台显示器的情形。
+1. 启动试用程序，手动启动工作空间。点击「全屏接管」自动进入人工模式并检查返回组件，不需要提前启动应用。即使取消切换，AI 也保持暂停。
+2. 核对名称和 ID 后点击「确认切换全部屏幕」。所有显示器同时切换。不会把日常 Chrome 的密码或登录资料带入工作空间。
+3. 用顶部浮动工具栏管理 Chrome 标签页、前进、后退、刷新、新建、关闭、启动浏览器和打开网址。工具栏每两秒检查一次标签列表。可以拖动标题栏或收起工具栏。
+4. 「启动 EXE」中填写完整路径。默认只启动一次，勾选授权后 AI 才能按程序名启动。「撤销应用授权」取消该空间已保存的程序授权。
+5. 点击「返回原桌面」或按 Ctrl + Alt + F11。120 秒后自动尝试返回。返回后仍需手动允许 AI。若只需单屏预览，请使用预览区「全屏」，按 Esc 退出。
 
 原生接管依赖 Windows 自带的 .NET Framework 4.x。构建脚本使用 Framework64 下的 csc.exe 编译 NativeGuard.cs。返回组件没有就绪时取消切换。仅本机管理端提供该操作，MCP 不提供此入口。原生接管不提供独立的第二套键鼠，也不是安全沙箱。
 
 ## 试用
 
-解压后双击 `Try-DeskPilot.cmd`，从源码构建时双击 `dist06/Try-DeskPilot.cmd`。该入口使用本机端口 8769 和同级的 `beta-data/`。试用空间初始为空，日常版本的登录资料和 MCP 配置保持原样。连接试用版 MCP 时，客户端也要设置 DP_PORT=8769 和 DP_DATA 指向同一个 beta-data 的绝对路径。
+解压后双击 `Try-DeskPilot.cmd`，从源码构建时双击 `dist06a2/Try-DeskPilot.cmd`。该入口使用本机端口 8771 和同级的 `beta-data/`。试用空间初始为空，日常版本的登录资料和 MCP 配置保持原样。连接试用版 MCP 时，客户端也要设置 DP_PORT=8771 和 DP_DATA 指向同一个 beta-data 的绝对路径。
 
 直接运行 app 目录中的 EXE 会使用默认端口 8766 和 app 同级的 data。不要让两个版本同时使用相同的端口或资料目录。试用时不要覆盖日常版本。
 
@@ -31,7 +31,7 @@
 
 ## 已有操作
 
-- 自动帧率按暂停、AI 操作、人工接管分别采用 1、3、15 FPS。全屏接管目标 30 FPS。网页直播会随发送压力调整 JPEG 质量。收起预览或隐藏页面会停流。
+- 自动帧率按暂停、AI 操作、人工接管分别采用 1、3、15 FPS。网页预览可手动选择 30 FPS。网页直播会随发送压力调整 JPEG 质量。收起预览或隐藏页面会停流。
 - 预览中的滚轮按指针位置滚动网页。快速输入按顺序合并相邻的待发送文字。支持网页 Home、End、Shift 选区和 Shift+Tab。全屏顶部控件自动淡出，移动鼠标到顶部可重新显示。
 - 刷新同一个标签页时恢复所选空间、视图和收起状态。切换空间后丢弃旧队列，服务端复查控制权。断线恢复不会自动重放提交动作或抢占会话。
 - MCP 读取网页时可传 `{"query":{"op":"browser_snapshot"},"fields":["text"]}`，也可选择 title、url、inputs、links、target_id、text_truncated。完整观察保留原有结构。性能和限制见 TEST-REPORT.md。
@@ -45,10 +45,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
 .\build.ps1
-.\dist06\app\DeskPilot.exe
+.\dist06a2\app\DeskPilot.exe
 ```
 
-下文中的程序目录指构建后的 `dist06\app`。更新构建前请先停止工作空间、退出程序并备份 app 同级的数据目录。构建脚本仅更新程序文件和试用入口。
+下文中的程序目录指构建后的 `dist06a2\app`。更新构建前请先停止工作空间、退出程序并备份 app 同级的数据目录。构建脚本仅更新程序文件和试用入口。
 
 ## 第一次使用
 
@@ -85,7 +85,7 @@ MCP 工具包括 workspace、observe、run、workflow、help。workspace 参数 
 
 ## 构建和复测
 
-使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 dist06/app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
+使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 dist06a2/app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
 
 引擎采用 https://github.com/agent-sh/agent-workspace-windows/releases/tag/v0.3.0 的 Windows x64 发布文件。源码和许可见上游及 ENGINE-LICENSE。SHA-256 为 b440aa2344081d768ac0576df506e882475ba33566496c35ce8ba18a35de246e。请勿直接运行 engine.exe（上游另有安装逻辑）。本程序仅调用其 mcp 子命令。其他依赖许可证见 licenses。
 
@@ -105,9 +105,9 @@ MCP 工具包括 workspace、observe、run、workflow、help。workspace 参数 
 
 
 ## 0.4 输入与全屏
-将控制台窗口拖到目标显示器，点「全屏接管」。Esc 退出全屏，控制权仍归用户。浏览器全屏是本地画面预览，不会调用切换 Windows 输入桌面的接口。主屏和副屏仍然共用你的物理键鼠，用户在另一屏打字时需留意焦点。要交还给模型，点「允许 AI」。
+将控制台窗口拖到目标显示器，点预览区「全屏」。Esc 退出全屏，控制权仍归用户。浏览器全屏是本地画面预览，不会调用切换 Windows 输入桌面的接口。主屏和副屏仍然共用你的物理键鼠，用户在另一屏打字时需留意焦点。要交还给模型，点「允许 AI」。
 
 编辑网页请使用「浏览器页面」，点击目标文本框后可用 Ctrl+A 再按 Delete 或 Backspace。快捷键只在预览获得焦点时转发。跨域子框架和自绘编辑器可能不支持。桌面视图支持部分 Windows 标准编辑控件的全选，对不支持的控件会提示。
 
-全屏接管自动启用流畅档，目标 30 FPS。退出时恢复先前的帧率，包括预览关闭。普通全屏不改变帧率。浏览器页面通过 CDP 接收按需 JPEG 画面流，静止时不连续传图。普通桌面走逐帧截图，实际帧率受应用、分辨率和 CPU 影响。收起预览或隐藏控制台标签页停止推流。tests/editing.py 使用本地合成测试页验证选区、文本、Enter/Tab 事件、全屏接管及前端画面更新速率，不是显示器硬件帧率测试。构建目录为 _runtime06。
+原生接管使用 Windows 直接显示。普通全屏不改变帧率。浏览器页面通过 CDP 接收按需 JPEG 画面流，静止时不连续传图。普通桌面走逐帧截图，实际帧率受应用、分辨率和 CPU 影响。收起预览或隐藏控制台标签页停止推流。tests/editing.py 使用本地合成测试页验证选区、文本、Enter/Tab 事件、全屏接管及前端画面更新速率，不是显示器硬件帧率测试。构建目录为 _runtime06。
 

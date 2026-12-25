@@ -427,6 +427,63 @@ def recover_native(space_id):
         u.CloseDesktop(H(active))
 
 
+def native_command(s,expected,req):
+    # Called only via the child process pipes, while native_session owns s.io.
+    import live
+    from contextlib import nullcontext
+    def check():
+        require(s.transition=="native" and s.online and s.rev==expected and s.mode=="manual",
+                "控制状态已改变，请返回桌面")
+    check()
+    op=req["op"]
+    tid=req.get("target")
+    value=req.get("value","").strip()
+    if op=="hello":
+        return {"ok":True}
+    if op=="tabs":
+        return {"tabs":[{"id":t["target_id"],"title":t.get("title","")[:120],"url":t.get("url","")[:4096]}
+                for browser in s.call("browser_targets")[0]["browsers"] if browser.get("running")
+                for t in browser["targets"]]}
+    if op in ("new","close","activate","reload","back","forward"):
+        class LockedPage:
+            io=nullcontext()
+            rev=expected
+            call=s.call
+            note=s.note
+            def access(self,*args):
+                check()
+        require(tid,"请先启动浏览器")
+        return live.edit(LockedPage(),dict(target=tid,action=op,rev=expected))
+    if op in ("go","open"):
+        if not value:
+            value="about:blank"
+        if "://" not in value and value!="about:blank":
+            value="https://"+value
+        require(value=="about:blank" or (urlsplit(value).scheme in ("http","https") and urlsplit(value).hostname),"请输入有效网址")
+        if op=="go" and tid:
+            s.call("browser_navigate",target_id=tid,url=value,snapshot=False)
+        else:
+            s.call("open_browser",browser=s.cfg["browser"],url=value)
+    elif op=="exe":
+        path=Path(value.strip('"'))
+        require(path.is_absolute() and path.suffix.lower()==".exe" and path.is_file(),"请输入已安装程序的完整 EXE 路径")
+        s.call("launch_app",command=str(path),wait_window_ms=1000)
+        if req.get("allow") is True:
+            with lock:
+                check()
+                s.cfg.setdefault("apps",{})[path.name]=str(path)
+                persist()
+    elif op=="revoke":
+        with lock:
+            check()
+            s.cfg["apps"]={}
+            persist()
+    else:
+        raise ValueError("未知工具栏操作")
+    s.note("全屏接管 · "+op)
+    return {"ok":True}
+
+
 def native_session(s, expected, probe):
     # No global lock during the switch. Reject every other operation on this space.
     try:
@@ -434,12 +491,25 @@ def native_session(s, expected, probe):
             require(s.rev == expected and s.online, "接管已取消")
             guard = HERE / "NativeGuard.exe" if getattr(sys, "frozen", False) else ROOT / "build/NativeGuard.exe"
             require(guard.is_file(), "缺少原生接管组件，请重新构建")
-            if not probe:
-                require(any(w.get("title") for w in s.call("list_windows")[0]["windows"]),
-                        "请先在工作空间打开浏览器或应用")
             require(s.rev == expected, "控制状态已改变")
             proc = subprocess.Popen([str(guard), s.id, str(os.getpid()), "probe" if probe else "take"],
+                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                     creationflags=0x8000000)
+            try:
+                for line in proc.stdout:
+                    try:
+                        req=json.loads(line)
+                        require(not probe or req["op"]=="hello","预检期间禁止操作")
+                        response=native_command(s,expected,req)
+                    except Exception as e:
+                        response={"error":str(e)[:180]}
+                    proc.stdin.write((dump(response)+"\n").encode())
+                    proc.stdin.flush()
+            except (BrokenPipeError,OSError):
+                pass
+            finally:
+                proc.stdin.close()
+                proc.stdout.close()
             result = proc.wait()
             if not probe and result not in range(8):
                 recover_native(s.id)
@@ -797,7 +867,7 @@ def mcp():
             if m == "initialize":
                 r["result"] = dict(
                     protocolVersion=msg["params"]["protocolVersion"],
-                    serverInfo=dict(name="DeskPilot", version="0.6.0-alpha.1"),
+                    serverInfo=dict(name="DeskPilot", version="0.6.0-alpha.2"),
                     capabilities=dict(tools={}),
                 )
             elif m == "tools/list":

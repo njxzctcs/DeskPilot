@@ -4,7 +4,7 @@ from pathlib import Path
 Path("work").mkdir(exist_ok=True)
 from playwright.sync_api import sync_playwright
 
-exe = os.environ.get("TEST_EXE", str(Path("dist06/app/DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("dist06a2/app/DeskPilot.exe").resolve()))
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
 
@@ -79,7 +79,7 @@ try:
                 dict(op="browser_snapshot"),
             ],
         ).get("isError")
-        expect(page.locator("#nativeBtn")).to_be_hidden()
+        expect(page.locator("#fullTake")).to_be_visible()
         assert tool(c,"run",steps=[dict(op="native_take")]).get("isError")
         click("人工接管")
         page.wait_for_selector("#tools")
@@ -87,9 +87,7 @@ try:
         assert tool(c, "run", steps=[dict(op="type_text", text="bad")]).get("isError")
         page.wait_for_selector("#screen")
         page.wait_for_timeout(1000)
-        click("原生接管")
-        expect(page.locator("#nativeGo")).to_be_disabled()
-        click("仅检查返回功能")
+        click("全屏接管")
         expect(page.locator("#nativeNotice")).to_contain_text("预检通过", timeout=12000)
         expect(page.locator("#nativeGo")).to_be_enabled()
         page.screenshot(path="work/native06.png")

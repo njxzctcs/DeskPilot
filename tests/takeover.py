@@ -41,10 +41,6 @@ class Takeover(unittest.TestCase):
         with patch.object(sys,"argv",["DeskPilot.exe","--test"]):
             with self.assertRaises(ValueError):
                 self.call()
-        self.s.call.return_value=({"windows":[]},None)
-        with self.assertRaises(ValueError):
-            self.call()
-        self.assertIsNone(self.s.transition)
         self.popen.assert_not_called()
 
     def test_exclusive(self):

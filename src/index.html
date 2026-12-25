@@ -97,15 +97,15 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 #nativeBox{max-width:min(490px,94vw);padding:22px 26px}
 #nativeBox p{line-height:1.8}#nativeBox .row{justify-content:flex-end}
 #nativeNotice{color:#086855;font-weight:600}#nativeName{font-weight:600}
-#nativeBtn{border-color:#15907b;color:#086855}
+#fullTake{border-color:#15907b;color:#086855}
 @media(max-width:600px){#stage{min-height:94px}#live{gap:4px}}
 </style>
-<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.6 α1</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
+<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.6 α2</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
 <main><aside><div class="row"><h3 class="grow">工作空间</h3><button onclick="make.showModal()">＋ 新建</button></div><nav id="list"></nav><p class="muted">只有你能创建、启动和删除工作空间。关闭此页面不会停止桌面。<br><br>隐藏桌面仍可访问本机文件。请仅授权可信客户端。</p></aside>
 <article><div id="board" hidden><div class="row"><h2 class="grow">工作空间总览</h2><small id="counts"></small><button id="bell" onclick="toggleBell()">开启通知</button><button id="layoutBtn" onclick="toggleLayout()">列表</button><button onclick="make.showModal()">新建</button></div><div id="cards"></div></div><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
 <div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><button id="copyDesk" onclick="copyInstruction(s)">复制 AI 指令</button><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
 <section class="console"><div class="row"><span id="desc" class="grow"></span><small id="sid"></small></div>
-<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button id="nativeBtn" hidden onclick="nativeDialog()">原生接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
+<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
 <div id="tabs" hidden></div><div id="tools" hidden style="margin-bottom:14px"><div class="row"><input id="url" class="grow" placeholder="https://… 或留空打开浏览器"><button id="webStart" onclick="openWeb()">启动浏览器</button><button onclick="navigate()">转到网址</button><button onclick="launch()">启动 EXE</button><button onclick="cmd('revoke_apps')">撤销应用授权</button></div>
 </div><div class="row previewbar">
 <label>预览大小 <select id="zoom" onchange="resizePreview()"><option value="56">适应窗口</option><option value="40">小</option><option value="28">迷你</option><option value="76">大</option></select></label>
@@ -118,14 +118,14 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 <div class="foot"><section><details><summary>本地工作流</summary><div class="row"><select id="flows" onchange="loadFlow()"></select><input id="flowname" placeholder="工作流名称"><button onclick="saveFlow()">保存</button><button onclick="runFlow()">执行</button><button onclick="flows.value&&confirm('删除工作流？')&&cmd('del_flow',{name:flows.value})">删除</button></div><textarea id="steps" rows="4" spellcheck="false">[{"op":"list_windows"}]</textarea><small>JSON 动作数组，最多 30 步。人工接管时可执行。请勿保存密码。</small></details></section>
 <section><details><summary>最近操作</summary><pre id="logs"></pre></details></section></div></div></article></main>
 <dialog id="nativeBox" aria-labelledby="nativeTitle">
-<h2 id="nativeTitle">原生接管</h2>
+<h2 id="nativeTitle">全屏接管 · 原生桌面</h2>
 <p id="nativeName"></p>
-<p>所有显示器将一起切换到该工作空间。正在运行的网页会保留，日常桌面暂时不可见。</p>
+<p>所有显示器将一起切换到该工作空间。进入后可用悬浮工具栏启动 Chrome、管理标签页和启动 EXE。日常桌面暂时不可见。</p>
 <p>点击悬浮栏的「返回原桌面」，或按 <strong>Ctrl + Alt + F11</strong>。120 秒后自动返回。返回后仍需手动允许 AI。</p>
 <p class="muted">试验功能。请先保存工作。此操作不会共享日常 Chrome 的密码或登录资料。</p>
 <p id="nativeNotice" role="status"></p>
 <div class="row"><button id="nativeCancel" onclick="nativeBox.close()">取消</button>
-<button id="nativeProbe" onclick="nativeRun(true)">仅检查返回功能</button>
+<button id="nativeProbe" onclick="nativeRun(true)">重新检查</button>
 <button class="primary" id="nativeGo" disabled onclick="nativeRun(false)">确认切换全部屏幕</button></div></dialog>
 <dialog id="make"><form id="form"><h2>新建工作空间</h2><label>名称<input required maxlength="40" id="namebox" placeholder="例如 教学工作"></label><label>画布尺寸<select id="size"><option>1280x800</option><option>1600x900</option><option>1920x1080</option></select></label><p style="margin-bottom:16px">独立浏览器 · Google Chrome</p><div class="row"><button type="button" onclick="make.close()">取消</button><button class="primary">创建</button></div></form></dialog>
 <dialog id="help"><h2>连接 MCP 客户端</h2><p>选择 stdio，程序为安装目录下的 <code>DeskPilot.exe</code>，参数为 <code>mcp</code>。使用 Python 源码时运行 <code>python main.py mcp</code>。</p><p>在这里启动工作空间并点击「允许 AI」，然后让 AI 使用 workspace list 和 bind。每个 stdio 连接独占一个桌面的操作权。</p><br><button onclick="help.close()">关闭</button></dialog><div id="msg" role="status"></div>
@@ -153,7 +153,7 @@ function changeRate(){
 function rateLimit(){
  return fps.value==='auto'?(s?.mode==='manual'?15:s?.mode==='ai'?3:1):Number(fps.value)
 }
-let previousFps=null,chromeTimer
+let chromeTimer
 function revealBar(){
  stage.classList.remove('quiet')
  clearTimeout(chromeTimer)
@@ -167,11 +167,6 @@ function invalidate(){
  releaseIme();stopLive();last=next=0
 }
 
-document.addEventListener('fullscreenchange',()=>{
- if(document.fullscreenElement!==stage&&previousFps!==null){
-   fps.value=previousFps;previousFps=null;stopLive();next=0
- }
-})
 let nativeKey='',nativeRev=-1,nativePending=false
 nativeBox.oncancel=e=>{if(nativePending)e.preventDefault()}
 function nativeDialog(){
@@ -203,27 +198,19 @@ async function nativeRun(probe){
        nativeRev=s.revision;nativeGo.disabled=!(probe&&ok)
      }else nativeBox.close()
    }catch{nativeBox.close()}
-   finally{nativePending=nativeProbe.disabled=nativeCancel.disabled=false;nativeBtn.disabled=!!s?.transition}
+   finally{nativePending=nativeProbe.disabled=nativeCancel.disabled=false;fullTake.disabled=!!s?.transition}
  }
 }
 async function takeoverFull(){
- if(!s?.online||fullTake.disabled)return
+ if(!s?.online||fullTake.disabled||nativePending)return
+ const key=id
  fullTake.disabled=true
- foldPreview(false)
-
  try{
-   const enter=stage.requestFullscreen()
-   const control=cmd('manual')
-   await enter
-   if(!await control||s?.mode!=='manual'){
-      if(document.fullscreenElement)await document.exitFullscreen()
-      notify('未能确认接管，请检查工作空间');return
-   }
-   if(document.fullscreenElement!==stage)return
-   previousFps=fps.value
-   if(fps.value!=='30'){fps.value='30';stopLive()}
-   next=0;pic.focus({preventScroll:true})
- }catch(e){notify('请检查全屏权限及当前控制状态')}finally{fullTake.disabled=false}
+  if(s.mode!=='manual'&&!await cmd('manual',{rev:s.revision}))return
+  if(key!==id||s?.mode!=='manual')return
+  nativeDialog()
+  await nativeRun(true)
+ }finally{fullTake.disabled=!!s?.transition}
 }
 function pref(key){return 'dp3:'+id+':'+key}
 function remember(){if(id&&!document.fullscreenElement)for(const el of [zoom,density,fps])localStorage.setItem(pref(el.id),el.value)}
@@ -481,8 +468,8 @@ if(changed){
 }
 offlineTip.hidden=s.online
 stage.classList.toggle('manual',s.mode==='manual')
- nativeBtn.hidden=s.mode!=='manual'
- nativeBtn.disabled=nativePending||!!s.transition
+
+ fullTake.disabled=nativePending||!!s.transition
  if(nativeBox.open&&!nativePending&&(s.revision!==nativeRev||nativeKey!==id))nativeBox.close()
  live.inert=s.transition==='native'
 badge.dataset.state=s.online?s.mode:'off'

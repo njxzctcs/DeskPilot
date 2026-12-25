@@ -33,6 +33,118 @@ static class NativeGuard {
     sealed class ExitBar:Form {
         readonly Button back=new Button();
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
+        readonly FlowLayoutPanel strip=new FlowLayoutPanel();
+        readonly FlowLayoutPanel tools=new FlowLayoutPanel();
+        readonly TextBox address=new TextBox();
+        readonly Label status=new Label();
+        readonly System.Web.Script.Serialization.JavaScriptSerializer json=new System.Web.Script.Serialization.JavaScriptSerializer();
+        readonly System.IO.StreamReader input=new System.IO.StreamReader(Console.OpenStandardInput(),Encoding.UTF8);
+        readonly System.IO.StreamWriter output=new System.IO.StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true};
+        string selected="", fingerprint="";
+        bool busy,dirty,collapsed;
+        long refreshAt;
+        int expandedWidth;
+        Button Make(string label,Action action){
+            var b=new Button{Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
+                Height=30,Padding=new Padding(4,2,4,2),FlatStyle=FlatStyle.Flat,
+                BackColor=Color.White,ForeColor=Color.FromArgb(22,52,65),Margin=new Padding(3)};
+            b.FlatAppearance.BorderColor=Color.FromArgb(192,211,218);
+            b.Click+=delegate{action();};return b;
+        }
+        void ShowTabs(object[] rows){
+            string stamp=json.Serialize(rows)+selected;
+            if(stamp==fingerprint)return;
+            fingerprint=stamp;
+            bool found=false;
+            foreach(System.Collections.Generic.Dictionary<string,object> row in rows)
+                if((string)row["id"]==selected)found=true;
+            if(!found)selected=rows.Length==0?"":(string)((System.Collections.Generic.Dictionary<string,object>)rows[0])["id"];
+            strip.SuspendLayout();
+            while(strip.Controls.Count>0)strip.Controls[0].Dispose();
+            foreach(System.Collections.Generic.Dictionary<string,object> row in rows){
+                string id=(string)row["id"],title=(string)row["title"],url=(string)row["url"];
+                if(String.IsNullOrWhiteSpace(title))title=url;
+                var b=Make(title.Length>18?title.Substring(0,18)+"…":title,delegate{Send("activate",id);});
+                b.UseMnemonic=false;
+                if(id==selected){
+                    b.BackColor=Color.FromArgb(192,242,228);
+                    if(!address.Focused&&!dirty)address.Text=url;
+                }
+                strip.Controls.Add(b);
+                strip.Controls.Add(Make("×",delegate{
+                    if(MessageBox.Show(this,"关闭此标签页？未保存内容可能丢失。","DeskPilot",MessageBoxButtons.OKCancel)==DialogResult.OK)Send("close",id);
+                }));
+            }
+            strip.ResumeLayout();
+        }
+        void Send(string op,string target="",string value="",bool allow=false){
+            if(busy){if(op!="tabs")status.Text="请稍候，正在处理上一次操作";return;}
+            busy=true;
+            string data=json.Serialize(new{op,target,value,allow});
+            ThreadPool.QueueUserWorkItem(delegate{
+                try{
+                    output.WriteLine(data);
+                    var reply=json.DeserializeObject(input.ReadLine()) as System.Collections.Generic.Dictionary<string,object>;
+                    BeginInvoke((Action)delegate{
+                        busy=false;
+                        refreshAt=clock.ElapsedMilliseconds+2000;
+                        if(reply.ContainsKey("error")){
+                            if(op!="tabs")status.Text=(string)reply["error"];
+                            if(op=="hello"){registered=false;ready.Set();}
+                            return;
+                        }
+                        if(op=="hello"){ready.Set();refreshAt=0;return;}
+                        if(op=="tabs"){ShowTabs((object[])reply["tabs"]);return;}
+                        if(reply.ContainsKey("target") && (op!="close"||target==selected))
+                            selected=(string)reply["target"]??"";
+                        dirty=false;fingerprint="";refreshAt=0;
+                        status.Text=op=="revoke"?"已撤销 AI 应用授权":"操作已完成";
+                    });
+                }catch{registered=false;leave.Set();ready.Set();}
+            });
+        }
+        void StartExe(){
+            using(var dlg=new Form{Text="启动 EXE",Width=560,Height=178,StartPosition=FormStartPosition.CenterParent}){
+                var path=new TextBox{Left=12,Top=36,Width=515};
+                var allow=new CheckBox{Text="允许 AI 今后按名称启动此应用",Left=12,Top=77,Width=300};
+                var ok=Make("启动",delegate{dlg.DialogResult=DialogResult.OK;});
+                ok.Location=new Point(434,74);
+                dlg.Controls.AddRange(new Control[]{new Label{Text="可信程序完整路径（默认仅本次启动）",Left=12,Top=10,Width=480},path,allow,ok});
+                if(dlg.ShowDialog(this)==DialogResult.OK)Send("exe","",path.Text,allow.Checked);
+            }
+        }
+        void BuildTools(){
+            Font=new Font("Microsoft YaHei UI",9);
+            expandedWidth=Math.Min(1210,Screen.PrimaryScreen.WorkingArea.Width-65);
+            ClientSize=new Size(expandedWidth,150);
+            back.Dock=DockStyle.None;back.SetBounds(6,4,344,36);
+            var fold=Make("收起",delegate{});
+            fold.Location=new Point(356,4);
+            fold.Click+=delegate{
+                collapsed=!collapsed;fold.Text=collapsed?"展开":"收起";
+                ClientSize=collapsed?new Size(450,44):new Size(expandedWidth,150);
+                if(!collapsed)refreshAt=0;
+            };
+            status.SetBounds(455,9,expandedWidth-465,25);status.AutoEllipsis=true;
+            status.Text="可拖动标题栏 · 默认仅本次启动应用";
+            strip.SetBounds(6,44,expandedWidth-12,54);
+            tools.SetBounds(6,99,expandedWidth-12,50);
+            foreach(var row in new[]{tools,strip}){row.WrapContents=false;row.AutoScroll=true;}
+            address.Width=Math.Max(180,expandedWidth-660);address.Margin=new Padding(3,7,3,3);
+            address.TextChanged+=delegate{if(address.Focused)dirty=true;};
+            address.KeyDown+=delegate(object o,KeyEventArgs e){
+                if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Send("go",selected,address.Text);}
+            };
+            tools.Controls.AddRange(new Control[]{
+                Make("←",delegate{Send("back",selected);}),Make("→",delegate{Send("forward",selected);}),
+                Make("↻",delegate{Send("reload",selected);}),Make("＋",delegate{Send(selected==""?"open":"new",selected);}),
+                address,Make("启动浏览器",delegate{Send("open","",dirty?address.Text:"");}),
+                Make("转到网址",delegate{Send("go",selected,address.Text);}),
+                Make("启动 EXE",StartExe),Make("撤销应用授权",delegate{Send("revoke");})
+            });
+            Controls.AddRange(new Control[]{fold,status,strip,tools});
+        }
+
         public ExitBar() {
             FormBorderStyle=FormBorderStyle.FixedToolWindow;
             TopMost=true;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
@@ -41,13 +153,14 @@ static class NativeGuard {
             back.Dock=DockStyle.Fill;back.Text="返回原桌面   Ctrl + Alt + F11";
             back.BackColor=Color.FromArgb(8,105,92);back.ForeColor=Color.White;
             back.FlatStyle=FlatStyle.Flat;back.Font=new Font("Microsoft YaHei UI",10);
-            back.Click+=delegate{leave.Set();};Controls.Add(back);
+            back.Click+=delegate{leave.Set();};Controls.Add(back);BuildTools();
             timer.Interval=200;
             timer.Tick+=delegate{
                 Interlocked.Exchange(ref pulse,clock.ElapsedMilliseconds);
                 if(finished){timer.Stop();Close();return;}
                 long end=Interlocked.Read(ref deadline);
                 if(end>0){
+                    if(!collapsed&&!busy&&clock.ElapsedMilliseconds>=refreshAt)Send("tabs");
                     var remaining=Math.Max(0,(end-clock.ElapsedMilliseconds+999)/1000);
                     back.Text="返回原桌面   Ctrl + Alt + F11   ·   "+remaining+" 秒";
                     if(remaining==0)leave.Set();
@@ -58,7 +171,7 @@ static class NativeGuard {
             base.OnShown(e);
             registered=RegisterHotKey(Handle,1,3,0x7A);
             Interlocked.Exchange(ref pulse,clock.ElapsedMilliseconds);
-            timer.Start();ready.Set();
+            timer.Start();Send("hello");
         }
         protected override void WndProc(ref Message m){
             if(m.Msg==0x312 && m.WParam.ToInt32()==1)leave.Set();
