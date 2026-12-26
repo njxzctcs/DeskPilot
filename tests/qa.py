@@ -79,6 +79,38 @@ try:
                 dict(op="browser_snapshot"),
             ],
         ).get("isError")
+        def step(op, **args):
+            reply = tool(c,"run",steps=[dict(op=op,**args)])
+            assert not reply.get("isError"),reply
+            return json.loads(reply["content"][0]["text"])
+
+        def observe(op):
+            reply = tool(c,"observe",query=dict(op=op),full=True)
+            return json.loads(reply["content"][0]["text"])
+
+        assert "没有空闲" in tool(sessions[1],"workspace",cmd="status")["content"][0]["text"]
+        original = observe("browser_targets")
+        second = step("browser_new_tab")["target_id"]
+        def tabs():
+            return {t["id"]:t["url"] for t in observe("browser_targets")}
+        previous = tabs()
+        assert len(previous)==2 and second in previous
+        for op, args in [("key",dict(key="t",modifiers=["ctrl"])),("open_browser",dict(url="about:blank"))]:
+            new = step(op, **args)["target_id"]
+            assert tabs()=={**previous,new:"about:blank"} and new not in previous
+            step("browser_close_tab",target_id=new)
+            assert tabs()==previous
+        assert tool(c,"run",steps=[dict(op="click",x=522,y=25)]).get("isError")
+        assert tabs()==previous
+        step("browser_close_tab",target_id=second)
+        assert set(tabs())=={original[0]["id"]}
+        wid = observe("list_windows")[0]["window_id"]
+        for x,y in [(505,423),(670,439)]:
+            step("move_window",window_id=wid,x=x,y=y)
+            step("focus_window",window_id=wid)
+            w=next(w for w in observe("list_windows") if w["window_id"]==wid)
+            assert w["x"]>=0 and w["y"]>=0 and w["x"]+w["width"]<=1280 and w["y"]+w["height"]<=800,w
+        print("DP-01 DP-02 PASS")
         expect(page.locator("#fullTake")).to_be_visible()
         assert tool(c,"run",steps=[dict(op="native_take")]).get("isError")
         click("人工接管")
@@ -113,6 +145,7 @@ try:
         page.screenshot(path="work/ui.png")
         print(page.locator("#status").inner_text())
         click("停止")
+        assert tool(c,"run",steps=[dict(op="type_text",text="must fail")]).get("isError")
         click("删除")
         page.wait_for_selector("#empty")
         print("PASS")

@@ -48,7 +48,7 @@ def load(path, default):
 
 
 READ = "list_windows list_apps browser_snapshot browser_targets ui_read ui_tree ui_find screenshot browser_screenshot".split()
-OPS = "open_browser browser_click browser_type browser_navigate click type_text key scroll focus_window move_window drag_window ui_invoke ui_set_value".split()
+OPS = "browser_new_tab browser_close_tab open_browser browser_click browser_type browser_navigate click type_text key scroll focus_window move_window drag_window ui_invoke ui_set_value".split()
 
 
 def setup():
@@ -101,7 +101,7 @@ class Space:
         self.online = False
         self.mode = "paused"
         self.owner = None
-        self.io = threading.Lock()
+        self.io = threading.RLock()
         self.e = None
         self.history = collections.deque(maxlen=50)
         self.pointer = None
@@ -114,6 +114,7 @@ class Space:
         self.page = None
         self.busy = False
         self.allowed = False
+        self.next_fit = 0
 
     def info(self):
         return dict(
@@ -126,6 +127,7 @@ class Space:
             pointer=self.pointer,
             history=list(self.history)[:12],
             busy=self.busy,
+            draining=self.busy and self.running_rev != self.rev,
             report=self.report,
             page=self.page,
             transition=self.transition,
@@ -163,6 +165,69 @@ class Space:
         elif write:
             require(self.mode == "manual", "请先接管")
 
+    def fit_chrome(self, windows=None):
+        # Only repair managed Chrome frames, never arbitrary Chrome-like applications.
+        windows = windows if windows is not None else self.call("list_windows")[0]["windows"]
+        W, H = self.cfg["width"], self.cfg["height"]
+        pids = None
+        changed = False
+        for w in windows:
+            if w.get("class") != "Chrome_WidgetWin_1" or not w.get("title") or w.get("minimized"):
+                continue
+            width, height = min(W, w["width"]), min(H, w["height"])
+            x, y = max(0, min(w["x"], W-width)), max(0, min(w["y"], H-height))
+            if (x,y,width,height) == (w["x"],w["y"],w["width"],w["height"]):
+                continue
+            if pids is None:
+                pids = {b["pid"] for b in self.call("browser_targets")[0]["browsers"] if b.get("running")}
+            if w["pid"] in pids and not (self.busy and self.running_rev != self.rev):
+                self.call("move_window", window_id=w["window_id"], x=x, y=y, width=width, height=height)
+                changed = True
+        return self.call("list_windows")[0]["windows"] if changed else windows
+
+    def targets(self):
+        return {t["target_id"]: b["pid"] for b in self.call("browser_targets")[0]["browsers"]
+                if b.get("running") for t in b["targets"]}
+
+    def tab(self, op, tid, url, sid):
+        import live
+        rev = self.rev
+        before = self.targets()
+        if op == "browser_new_tab" and not tid:
+            require(len(set(before.values())) == 1, "请先打开浏览器或指定 target_id")
+            tid = next(iter(before))
+        require(tid in before, "请指定本工作空间有效的 target_id")
+        ws = live.connect(self, tid)
+        try:
+            self.access(sid)
+            require(self.rev == rev, "控制权已变化")
+            if op == "browser_new_tab":
+                tid = live.request(ws, "Target.createTarget", url=url)["targetId"]
+                require(tid not in before, "未获得新标签页")
+            else:
+                require(live.request(ws, "Target.closeTarget", targetId=tid).get("success"), "关闭失败")
+        finally:
+            ws.close(timeout=0.1)
+        for _ in range(25):
+            self.access(sid)
+            require(self.rev == rev, "控制权已变化")
+            after = self.targets()
+            if op == "browser_new_tab" and tid in after:
+                require(set(after) == set(before)|{tid}, "标签页并发变化，请重新读取 browser_targets")
+                self.page = tid
+                break
+            if op == "browser_close_tab" and tid not in after:
+                if self.page == tid:
+                    self.page = None
+                break
+            time.sleep(.08)
+        else:
+            raise ValueError("标签页变化未确认，请先检查 browser_targets 再重试")
+        self.fit_chrome()
+        self.note((sid or "用户")+" · "+op)
+        self.cache.clear()
+        return dict(ok=True, target_id=tid), None
+
     def action(self, a, sid):
         a = a.copy()
         op = a.pop("op")
@@ -182,12 +247,20 @@ class Space:
             op = "type_text"
             a = {"text": self.clip}
         if op == "wait":
-            time.sleep(max(0, min(float(a["ms"]), 2000)) / 1000)
+            rev = self.rev
+            end = time.monotonic() + max(0, min(float(a["ms"]), 2000)) / 1000
+            while self.rev == rev and (left := end - time.monotonic()) > 0:
+                time.sleep(min(.05, left))
             return "OK", None
         if op == "expect":
             v, _ = self.call("browser_snapshot", max_text_chars=6000)
             require(a["text"] in v["text"], "页面缺少预期文字")
             return "OK", None
+        if op in ("browser_new_tab","browser_close_tab"):
+            require(set(a) <= ({"target_id","url"} if op=="browser_new_tab" else {"target_id"}), "标签页参数错误")
+            url = a.get("url","about:blank")
+            require(url=="about:blank" or (urlsplit(url).scheme in ("http","https") and urlsplit(url).hostname), "网址无效")
+            return self.tab(op,a.get("target_id"),url,sid)
         require(op in schema, "动作不可用")
         require(
             set(a) <= set(schema[op]), "参数不支持 " + str(set(a) - set(schema[op]))
@@ -198,7 +271,24 @@ class Space:
                 or urlsplit(a["url"]).scheme in ("http", "https"),
                 "仅允许 http(s) 和空白页",
             )
+        if op == "key":
+            mods = a.get("modifiers", [])
+            mods = [mods] if isinstance(mods,str) else mods
+            key = str(a["key"]).lower().replace("control","ctrl")
+            if key == "ctrl+t" or (key=="t" and [str(m).lower() for m in mods] in (["ctrl"],["control"])):
+                require(a.get("repeat",1)==1 and set(a)<={"key","modifiers","repeat"}, "请改用 browser_new_tab 指定目标")
+                return self.tab("browser_new_tab",None,"about:blank",sid)
+        if op=="screenshot" and (sid or time.monotonic() >= self.next_fit):
+            self.fit_chrome()
+            self.next_fit = time.monotonic()+3
+        if sid and op=="click":
+            for w in self.call("list_windows")[0]["windows"]:
+                if w.get("class")=="Chrome_WidgetWin_1" and w["x"]<=a["x"]<w["x"]+w["width"] and w["y"]<=a["y"]<w["y"]+min(100,w["height"]):
+                    if w["pid"] in self.targets().values():
+                        raise ValueError("不支持可靠点击 Chrome 顶栏，请使用 browser_new_tab 或 browser_close_tab")
         if op == "open_browser":
+            if self.targets():
+                return self.tab("browser_new_tab",None,a.get("url","about:blank"),sid)
             a["browser"] = self.cfg["browser"]
         if op == "browser_snapshot":
             a["max_text_chars"] = min(6000, a.get("max_text_chars", 1100))
@@ -218,10 +308,20 @@ class Space:
             target = getdir(self.id) / "frame.png"
             a["output_path"] = str(target)
         try:
+            if self.busy:
+                require(self.running_rev == self.rev, "控制权已变化")
             v, img = self.call(op, **a)
         finally:
             if shot:
                 target.unlink(missing_ok=True)
+        if op == "open_browser":
+            require(not v.get("reused"), "浏览器被复用，未确认新页，请检查 browser_targets")
+            v["target_id"] = v.get("browser_target_id")
+            self.fit_chrome()
+        if op in ("focus_window","move_window","drag_window"):
+            self.fit_chrome()
+        if op == "list_windows":
+            v["windows"] = self.fit_chrome(v["windows"])
         if sid and isinstance(v, dict) and (v.get("target_id") or a.get("target_id")):
             self.page = v.get("target_id") or a["target_id"]
         if shot:
@@ -298,11 +398,13 @@ class Space:
         rev = self.rev if expected is None else expected
         require(fields is None or steps[-1]["op"] == "browser_snapshot", "仅网页快照支持字段筛选")
         with self.io:
+            self.running_rev = rev
             self.busy = True
             try:
                 for i, a in enumerate(steps):
                     require(rev == self.rev, "控制权已变化，停止后续步骤")
                     v, img = self.action(a, sid)
+                    require(rev == self.rev, "控制权已变化，停止后续步骤")
                     if isinstance(v, dict) and (
                         v.get("error")
                         or v.get("ok") is False
@@ -521,6 +623,8 @@ def native_session(s, expected, probe):
                 7: "已有原生接管正在进行",
             }
             require(result == 0, errors.get(result, "原生接管组件异常退出"))
+            if not probe:
+                s.fit_chrome()
             return "预检通过，未切换桌面" if probe else "已返回原桌面，AI 仍处于暂停状态"
     finally:
         with lock:
@@ -539,6 +643,11 @@ def api(p, sid=None):
                 return "OK"
             if op == "ping":
                 return "OK"
+            if op == "status":
+                visible = [s for s in spaces.values() if s.online and s.allowed and not s.transition]
+                if not visible:
+                    return "无已授权的在线工作空间，请启动并允许 AI"
+                return "可绑定" if any(s.mode=="ai" and s.owner in (None,sid) for s in visible) else "没有空闲工作空间，已占用或暂停"
             if op == "list":
                 return [
                     dict(
@@ -769,10 +878,13 @@ def local(p, role="admin"):
     req = urllib.request.Request(
         URL, dump(p).encode(), {"Authorization": "Bearer " + cfg[role]}
     )
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
-        req, timeout=150
-    ) as r:
-        ans = json.load(r)
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=150) as r:
+            ans = json.load(r)
+    except urllib.error.URLError as ex:
+        if isinstance(ex.reason, ConnectionRefusedError):
+            raise ValueError("DeskPilot 服务未运行，请启动主程序") from ex
+        raise
     if "error" in ans:
         raise ValueError(ans["error"])
     return ans["data"]
@@ -808,8 +920,8 @@ action = {
 TOOLS = [
     tool(
         "workspace",
-        "List enabled desktops, bind by id, release or report status (done/help/error) to the user.",
-        dict(cmd=dict(type="string", enum=["list", "bind", "release", "report"]), id=string, status=dict(type="string",enum=["done","help","error"])),
+        "Check availability with status, list enabled desktops, bind by id, release or report status (done/help/error) to the user.",
+        dict(cmd=dict(type="string", enum=["list", "status", "bind", "release", "report"]), id=string, status=dict(type="string",enum=["done","help","error"])),
         ["cmd"],
     ),
     tool(
@@ -823,7 +935,7 @@ TOOLS = [
     ),
     tool(
         "run",
-        'Execute 1-30 actions sequentially. Stop on failure. Only final result returned. Example [{"op":"open_browser","url":"about:blank"}].',
+        'Execute 1-30 actions sequentially. Stop on failure. Only final result returned. Use browser_new_tab(url optional) and browser_close_tab(target_id) instead of tab strip clicks. Example [{"op":"open_browser","url":"about:blank"}].',
         dict(steps=dict(type="array", items=action)),
         ["steps"],
     ),
@@ -867,7 +979,7 @@ def mcp():
             if m == "initialize":
                 r["result"] = dict(
                     protocolVersion=msg["params"]["protocolVersion"],
-                    serverInfo=dict(name="DeskPilot", version="0.6.0-alpha.2"),
+                    serverInfo=dict(name="DeskPilot", version="0.7.1"),
                     capabilities=dict(tools={}),
                 )
             elif m == "tools/list":
@@ -880,12 +992,14 @@ def mcp():
                     name = p["name"]
                     a = p.get("arguments", {})
                     if name == "workspace":
-                        require(a["cmd"] in ("list", "bind", "release", "report"), "invalid cmd")
+                        require(a["cmd"] in ("list", "status", "bind", "release", "report"), "invalid cmd")
                         v = send(**a)
                     elif name == "help":
                         v = load(HERE / "actions.json", {}).get(
                             a["op"],
                             {
+                                "browser_new_tab": "url? target_id?",
+                                "browser_close_tab": "target_id required",
                                 "launch": "name as listed by workspace",
                                 "wait": "ms<=2000",
                                 "expect": "text",
@@ -965,7 +1079,7 @@ def serve():
     icon = pystray.Icon(
         "DeskPilot",
         im,
-        "DeskPilot 0.6 alpha",
+        "DeskPilot 0.7.1",
         pystray.Menu(
             menu("打开控制台", show, default=True),
             menu("暂停全部 AI", lambda: api(dict(cmd="pause_all"))),

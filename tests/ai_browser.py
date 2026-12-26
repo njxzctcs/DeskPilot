@@ -113,6 +113,19 @@ try:
 
         page_ready()
         print("MCP auto view passed")
+        url = f"http://127.0.0.1:{srv.server_port}/second"
+        added = tool(c,"run",steps=[dict(op="open_browser",url=url)])
+        tid = json.loads(added["content"][0]["text"])["target_id"]
+        for _ in range(20):
+            targets=json.loads(tool(c,"observe",query=dict(op="browser_targets"),full=True)["content"][0]["text"])
+            if any(t["id"]==tid and t["url"]==url for t in targets):
+                break
+            time.sleep(.1)
+        else:
+            raise AssertionError(targets)
+        assert len(targets)==2
+        assert not tool(c,"run",steps=[dict(op="browser_close_tab",target_id=tid)]).get("isError")
+        page_ready()
         click("返回桌面")
         page.wait_for_timeout(2800)
         expect(page.locator("#kind")).to_have_value("screenshot")
@@ -186,10 +199,11 @@ try:
         click("暂停")
         t.join(5)
         assert (
-            results[0].get("isError") and "step 2" in results[0]["content"][0]["text"]
+            results[0].get("isError") and "step 1: 控制权已变化" in results[0]["content"][0]["text"]
         )
         click("允许 AI")
         expect(page.locator("#badge")).to_have_text("允许 AI")
+        assert "blocked" not in tool(c,"run",steps=[dict(op="clip_get")])["content"][0]["text"]
         c.stdin.close()
         c.wait(4)
         sessions.pop(0)

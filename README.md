@@ -1,6 +1,12 @@
-# DeskPilot 0.7.0 · Windows x64
+# DeskPilot 0.7.1 · Windows x64
 
 本地控制台用于查看多个 Windows 工作空间、接管键鼠操作和管理 MCP 会话。工作空间由用户手动创建、启动、停止和删除。
+
+## 0.7.1 验收修复
+
+MCP 的 workspace 使用 status 可检查可用性。run 使用 browser_new_tab（可选 url 和来源 target_id）创建页面，返回 target_id。browser_close_tab 需要明确指定 target_id。Ctrl+T 支持 key=t 和 modifiers=["ctrl"]，不带窗口筛选。已有浏览器时 open_browser 会新建标签。新建结果只确认目标存在，页面内容请用 browser_snapshot 确认。Chrome 窗口顶部 100 像素的 MCP 桌面点击会明确拒绝，网页内优先用 browser_click。
+
+越界的受管 Chrome 窗口会在启动、查看、移动和切换等操作中校正。暂停能打断 wait，已交给引擎的操作仍可能完成。控制台在旧批次结束前显示等待提示。
 
 ## 原生接管（实验）
 

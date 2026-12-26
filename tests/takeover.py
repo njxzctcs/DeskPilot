@@ -15,7 +15,7 @@ class Takeover(unittest.TestCase):
     def setUp(self):
         m.spaces.clear()
         m.sessions.clear()
-        self.s = m.Space("dp000000000001", dict(name="test", browser="chrome"))
+        self.s = m.Space("dp000000000001", dict(name="test", browser="chrome",width=1280,height=800))
         self.other = m.Space("dp000000000002", dict(name="other", browser="chrome"))
         for x in [self.s, self.other]:
             m.spaces[x.id] = x

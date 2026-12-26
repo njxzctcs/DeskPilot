@@ -100,7 +100,7 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 #fullTake{border-color:#15907b;color:#086855}
 @media(max-width:600px){#stage{min-height:94px}#live{gap:4px}}
 </style>
-<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.7</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
+<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.7.1</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
 <main><aside><div class="row"><h3 class="grow">工作空间</h3><button onclick="make.showModal()">＋ 新建</button></div><nav id="list"></nav><p class="muted">只有你能创建、启动和删除工作空间。关闭此页面不会停止桌面。<br><br>隐藏桌面仍可访问本机文件。请仅授权可信客户端。</p></aside>
 <article><div id="board" hidden><div class="row"><h2 class="grow">工作空间总览</h2><small id="counts"></small><button id="bell" onclick="toggleBell()">开启通知</button><button id="layoutBtn" onclick="toggleLayout()">列表</button><button onclick="make.showModal()">新建</button></div><div id="cards"></div></div><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
 <div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><button id="copyDesk" onclick="copyInstruction(s)">复制 AI 指令</button><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
@@ -483,14 +483,14 @@ closeWeb.disabled=s.mode!=='manual'||closing
 for(const el of [start,stopBtn,del])el.disabled=!!s.transition||pendingOps.has(id)
 if(s.transition)offlineTip.textContent='正在启动，请稍候…'
 else offlineTip.textContent='点击右上方「启动」打开此工作空间。'
-const launchEvent=s.history.find(x=>/ · (open_browser|browser_navigate|browser_click|browser_type)$/.test(x))
+const launchEvent=s.history.find(x=>/ · (open_browser|browser_new_tab|browser_navigate|browser_click|browser_type)$/.test(x))
 if(launchEvent&&launchEvent!==observedLaunch){
  if(controller&&s.mode==='ai')stopLive()
  observedLaunch=launchEvent
  if(!viewPinned&&kind.value==='screenshot')checkWindow=true
 }
 document.querySelectorAll('[data-mode]').forEach(b=>{let on=b.dataset.mode===s.mode;b.classList.toggle('primary',on);b.setAttribute('aria-pressed',String(on))})
-$('fullLabel').textContent=s.name+' · '+label[s.mode]+' · Esc 退出全屏';$('title').textContent=s.name;badge.textContent=s.transition==='native'?'原生接管中':s.transition?(s.transition==='start'?'启动中':'停止中'):s.online?label[s.mode]:'已停止';desc.textContent=s.browser+' · '+s.width+' × '+s.height+' · '+id;sid.textContent=[connection(s),s.owner,reports[s.report?.status]].filter(Boolean).join(' · ');live.hidden=stopBtn.hidden=!s.online;start.hidden=del.hidden=s.online;tools.hidden=s.mode!=='manual';const historyText=s.history.join('\n')||'暂无操作';if(logs.textContent!==historyText)logs.textContent=historyText
+$('fullLabel').textContent=s.name+' · '+label[s.mode]+' · Esc 退出全屏';$('title').textContent=s.name;badge.textContent=s.draining?'已请求切换 · 等待当前动作结束':s.transition==='native'?'原生接管中':s.transition?(s.transition==='start'?'启动中':'停止中'):s.online?label[s.mode]:'已停止';desc.textContent=s.browser+' · '+s.width+' × '+s.height+' · '+id;sid.textContent=[connection(s),s.owner,reports[s.report?.status]].filter(Boolean).join(' · ');live.hidden=stopBtn.hidden=!s.online;start.hidden=del.hidden=s.online;tools.hidden=s.mode!=='manual';const historyText=s.history.join('\n')||'暂无操作';if(logs.textContent!==historyText)logs.textContent=historyText
 let names=Object.keys(s.flows||{});let key=id+JSON.stringify(names);if(flows.dataset.k!==key){flows.dataset.k=key;flows.replaceChildren(new Option('选择工作流',''),...names.map(n=>new Option(n,n)))}
 pointer.hidden=!s.pointer||kind.value!='screenshot';if(!pointer.hidden){pointer.style.left=s.pointer[0]/s.width*100+'%';pointer.style.top=s.pointer[1]/s.height*100+'%'}
 }
