@@ -30,7 +30,131 @@ static class NativeGuard {
         IntPtr h=OpenInputDesktop(0,false,1);
         try{return Name(h);}finally{if(h!=IntPtr.Zero)CloseDesktop(h);}
     }
-    sealed class ExitBar:Form {
+    [StructLayout(LayoutKind.Sequential)]
+    struct InputInfo { public uint size, tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputInfo info);
+    static volatile int minutes=10;
+    static long Limit(long now,int n){return n==0?long.MaxValue:now+n*60000L;}
+    sealed class Crop:Form {
+        readonly Bitmap image;
+        Point start;
+        bool drawing;
+        public Rectangle selection;
+        public Crop(Bitmap frame,Rectangle area){
+            image=frame;FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
+            Bounds=area;TopMost=true;DoubleBuffered=true;ShowInTaskbar=false;Cursor=Cursors.Cross;
+            KeyPreview=true;
+            KeyDown+=delegate(object o,KeyEventArgs e){
+                if(e.KeyCode==Keys.Escape)DialogResult=DialogResult.Cancel;
+                if(e.KeyCode==Keys.Enter&&selection.Width>1&&selection.Height>1)DialogResult=DialogResult.OK;
+            };
+        }
+        static Rectangle Box(Point a,Point b,Rectangle bounds){
+            return Rectangle.Intersect(bounds,Rectangle.FromLTRB(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),Math.Max(a.X,b.X),Math.Max(a.Y,b.Y)));
+        }
+        protected override void OnMouseDown(MouseEventArgs e){
+            if(e.Button==MouseButtons.Right){DialogResult=DialogResult.Cancel;return;}
+            if(selection.Contains(e.Location)&&selection.Width>1&&selection.Height>1){
+                if(e.Clicks==2)DialogResult=DialogResult.OK;
+                return;
+            }
+            start=e.Location;drawing=Capture=true;selection=Rectangle.Empty;Invalidate();
+        }
+        protected override void OnMouseMove(MouseEventArgs e){
+            if(drawing){selection=Box(start,e.Location,ClientRectangle);Invalidate();}
+        }
+        protected override void OnMouseUp(MouseEventArgs e){
+            if(drawing){selection=Box(start,e.Location,ClientRectangle);drawing=Capture=false;Invalidate();}
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            var g=e.Graphics;
+            g.DrawImageUnscaled(image,0,0);
+            using(var shade=new SolidBrush(Color.FromArgb(120,8,20,29)))g.FillRectangle(shade,ClientRectangle);
+            if(selection.Width>0&&selection.Height>0){
+                g.DrawImage(image,selection,selection,GraphicsUnit.Pixel);
+                using(var pen=new Pen(Color.Turquoise,2))g.DrawRectangle(pen,selection);
+            }
+            string hint=selection.Width+" × "+selection.Height+"    拖动框选   ·   双击选区或 Enter 复制   ·   Esc 取消";
+            TextRenderer.DrawText(g,hint,SystemFonts.MessageBoxFont,new Point(18,16),Color.White,Color.FromArgb(17,45,55));
+        }
+    }
+    sealed partial class ExitBar {
+        Button pin,options;
+        bool pinned,hasPosition,autoFold,manualFold;
+        long away;
+        readonly ContextMenuStrip menu=new ContextMenuStrip();
+        readonly string settings=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskPilot","toolbar.txt");
+        void SaveSettings(){
+            try{
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(settings));
+                System.IO.File.WriteAllLines(settings,new[]{percent.ToString(),minutes.ToString(),pinned.ToString(),(Left+Width/2).ToString(),Top.ToString()});
+            }catch{status.Text="无法保存工具栏偏好";}
+        }
+        void LoadSettings(){
+            try{
+                var a=System.IO.File.ReadAllLines(settings);
+                int p=int.Parse(a[0]),m=int.Parse(a[1]);
+                if(p>=100&&p<=200&&p%25==0)percent=p;
+                if(m==2||m==5||m==10||m==30||m==0)minutes=m;
+                pinned=bool.Parse(a[2]);
+                var pt=new Point(int.Parse(a[3]),int.Parse(a[4]));
+                if(Screen.FromPoint(pt).Bounds.Contains(pt)){Location=pt;hasPosition=true;}
+            }catch{}
+        }
+        void Refit(){
+            int center=Left+Width/2;
+            var area=Screen.FromControl(this).WorkingArea;
+            Fit(area);
+            Left=Math.Max(area.Left,Math.Min(center-Width/2,area.Right-Width));
+            refreshAt=0;
+        }
+        void Fold(bool hide,bool automatic){
+            collapsed=hide;autoFold=hide&&automatic;manualFold=hide&&!automatic;
+            fold.Text=hide?"展开":"收起";away=clock.ElapsedMilliseconds;Refit();
+        }
+        void Hover(){
+            if(menu.Visible||!Enabled||!shot.Enabled||!Visible){away=clock.ElapsedMilliseconds;return;}
+            Point p=Cursor.Position;
+            bool hot=Bounds.Contains(p)||(p.X>=Left&&p.X<Right&&p.Y==Screen.FromControl(this).Bounds.Top);
+            if(hot){
+                away=clock.ElapsedMilliseconds;
+                if(autoFold&&!manualFold)Fold(false,true);
+            }else if(!collapsed&&!pinned&&!address.Focused&&clock.ElapsedMilliseconds-away>2500)Fold(true,true);
+        }
+        void SetupMenu(){
+            pin=Make(pinned?"取消固定":"固定",delegate{
+                pinned=!pinned;pin.Text=pinned?"取消固定":"固定";
+                Fold(false,false);SaveSettings();
+            });
+            options=Make("更多",delegate{menu.Show(options,new Point(0,options.Height));});
+            pin.AutoSize=options.AutoSize=false;
+            menu.Items.Add("区域截图    Ctrl+Alt+A",null,delegate{CaptureMonitor(true);});
+            menu.Items.Add("整屏截图    Ctrl+Alt+S",null,delegate{CaptureMonitor(false);});
+            menu.Items.Add("启动 EXE",null,delegate{StartExe();});
+            menu.Items.Add("撤销应用授权",null,delegate{Send("revoke");});
+            var idle=new ToolStripMenuItem("空闲自动返回");
+            foreach(int m in new[]{2,5,10,30,0}){
+                var item=new ToolStripMenuItem(m==0?"关闭空闲返回":m+" 分钟");
+                item.Checked=minutes==m;
+                item.Click+=delegate{
+                    foreach(ToolStripMenuItem sibling in idle.DropDownItems)sibling.Checked=false;
+                    item.Checked=true;minutes=m;SaveSettings();
+                };
+                idle.DropDownItems.Add(item);
+            }
+            menu.Items.Add(idle);
+            Controls.AddRange(new Control[]{pin,options});
+            ResizeEnd+=delegate{
+                Refit();var r=Screen.FromControl(this).WorkingArea;
+                if(Math.Abs(Top-r.Top)<32)Top=r.Top;
+                if(Math.Abs(Left-r.Left)<32)Left=r.Left;
+                if(Math.Abs(Right-r.Right)<32)Left=r.Right-Width;
+                SaveSettings();
+            };
+        }
+    }
+
+    sealed partial class ExitBar:Form {
         readonly Button back=new Button();
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly FlowLayoutPanel strip=new FlowLayoutPanel();
@@ -65,7 +189,7 @@ static class NativeGuard {
             worker.Start();
             return worker;
         }
-        void CaptureMonitor(){
+        void CaptureMonitor(bool region){
             if(!shot.Enabled||!CanCapture())return;
             if(!clipboardApproved){
                 if(MessageBox.Show(this,"此隐藏桌面与日常桌面共用 Windows 剪贴板。截图将替换当前剪贴板内容，其他桌面也可粘贴。不会保存图片文件。是否允许本次接管期间复制截图？",
@@ -86,6 +210,13 @@ static class NativeGuard {
                     using(var g=Graphics.FromImage(frame))
                         g.CopyFromScreen(area.Location,Point.Empty,area.Size);
                     if(!CanCapture()){shot.Enabled=true;return;}
+                    if(region){
+                        using(var crop=new Crop(frame,area)){
+                            if(crop.ShowDialog()!=DialogResult.OK||!CanCapture())return;
+                            var cut=frame.Clone(crop.selection,frame.PixelFormat);
+                            frame.Dispose();frame=cut;
+                        }
+                    }
                     CopyFrame(frame,delegate(Image image){
                         if(!CanCapture())throw new InvalidOperationException();
                         Clipboard.SetImage(image);
@@ -109,7 +240,7 @@ static class NativeGuard {
         void Fit(Rectangle bounds){
             SuspendLayout();
             int maxWidth=bounds.Width-40;
-            double scale=Math.Min(dpi*percent/100.0,maxWidth/640.0);
+            double scale=Math.Min(dpi*percent/100.0,maxWidth/820.0);
             int h=(int)Math.Round(42*scale), gap=Math.Max(3,h/9);
             Font=new Font("Microsoft YaHei UI",(float)(15*scale),FontStyle.Regular,GraphicsUnit.Pixel);
             int width=Math.Min(maxWidth,(int)(1480*scale));
@@ -119,7 +250,9 @@ static class NativeGuard {
             zoom.Text=percent+"%";
             zoom.SetBounds(fold.Right+gap,gap,(int)(92*scale),h);
             shot.SetBounds(zoom.Right+gap,gap,(int)(82*scale),h);
-            status.SetBounds(shot.Right+gap,gap,Math.Max(0,width-shot.Right-2*gap),h);
+            pin.SetBounds(shot.Right+gap,gap,(int)(96*scale),h);
+            options.SetBounds(pin.Right+gap,gap,(int)(75*scale),h);
+            status.SetBounds(options.Right+gap,gap,Math.Max(0,width-options.Right-2*gap),h);
             status.TextAlign=ContentAlignment.MiddleLeft;
             status.Visible=!collapsed;
             strip.Visible=tools.Visible=!collapsed;
@@ -143,7 +276,7 @@ static class NativeGuard {
             int row=h+gap*2;
             strip.SetBounds(gap,row,width-2*gap,row+SystemInformation.HorizontalScrollBarHeight);
             tools.SetBounds(gap,strip.Bottom,width-2*gap,row*(wrap?2:1)+gap);
-            ClientSize=collapsed?new Size(shot.Right+gap,row):new Size(width,tools.Bottom);
+            ClientSize=collapsed?new Size(options.Right+gap,row):new Size(width,tools.Bottom);
             Left=Math.Max(bounds.Left,Math.Min(Left,bounds.Right-Width));
             Top=Math.Max(bounds.Top,Math.Min(Top,bounds.Bottom-Height));
             fingerprint="";
@@ -230,20 +363,15 @@ static class NativeGuard {
         void BuildTools(){
             AutoScaleMode=AutoScaleMode.None;
             using(var graphics=CreateGraphics())dpi=graphics.DpiX/96f;
-            back.Dock=DockStyle.None;
-            fold=Make("收起",delegate{
-                collapsed=!collapsed;fold.Text=collapsed?"展开":"收起";
-                Fit(Screen.FromControl(this).WorkingArea);
-                refreshAt=0;
-            });
+            LoadSettings();SetupMenu();back.Dock=DockStyle.None;
+            fold=Make("收起",delegate{Fold(!collapsed,false);});
             zoom=Make("125%",delegate{
-                percent=percent==150?100:percent+25;
-                Fit(Screen.FromControl(this).WorkingArea);
-                refreshAt=0;
+                percent=percent>=200?100:percent+25;
+                Refit();SaveSettings();
             });
-            shot=Make("截图",CaptureMonitor);
+            shot=Make("截图",delegate{CaptureMonitor(true);});
             fold.AutoSize=zoom.AutoSize=shot.AutoSize=false;
-            new ToolTip().SetToolTip(zoom,"点击切换工具栏大小：100% / 125% / 150%");
+            new ToolTip().SetToolTip(zoom,"点击切换工具栏大小：100% 至 200%");
             status.Text="点击百分比调整大小 · 拖动标题栏移动";
             strip.WrapContents=false;strip.AutoScroll=true;
             tools.WrapContents=true;tools.AutoScroll=false;
@@ -255,12 +383,16 @@ static class NativeGuard {
                 Make("←",delegate{Send("back",selected);}),Make("→",delegate{Send("forward",selected);}),
                 Make("↻",delegate{Send("reload",selected);}),Make("＋",delegate{Send(selected==""?"open":"new",selected);}),
                 address,Make("启动浏览器",delegate{Send("open","",dirty?address.Text:"");}),
-                Make("转到网址",delegate{Send("go",selected,address.Text);}),
-                Make("启动 EXE",StartExe),Make("撤销应用授权",delegate{Send("revoke");})
+                Make("转到网址",delegate{Send("go",selected,address.Text);})
             });
             foreach(Control c in tools.Controls)if(c is Button)c.AutoSize=false;
             Controls.AddRange(new Control[]{fold,zoom,shot,status,strip,tools});
-            Fit(Screen.PrimaryScreen.WorkingArea);
+            var area=hasPosition?Screen.FromPoint(Location).WorkingArea:Screen.PrimaryScreen.WorkingArea;
+            int center=hasPosition?Left:area.Left+area.Width/2;
+            Fit(area);
+            Left=Math.Max(area.Left,Math.Min(center-Width/2,area.Right-Width));
+            if(!hasPosition)Top=area.Top;
+            away=clock.ElapsedMilliseconds;
         }
 
         public ExitBar() {
@@ -278,9 +410,10 @@ static class NativeGuard {
                 if(finished){timer.Stop();Close();return;}
                 long end=Interlocked.Read(ref deadline);
                 if(end>0){
+                    Hover();
                     if(!collapsed&&!busy&&clock.ElapsedMilliseconds>=refreshAt)Send("tabs");
-                    var remaining=Math.Max(0,(end-clock.ElapsedMilliseconds+999)/1000);
-                    back.Text="返回原桌面   Ctrl + Alt + F11   ·   "+remaining+" 秒";
+                    var remaining=end==long.MaxValue?long.MaxValue:Math.Max(0,(end-clock.ElapsedMilliseconds+999)/1000);
+                    back.Text=remaining<=60?"返回原桌面 · "+remaining+" 秒后返回":"返回原桌面    Ctrl + Alt + F11";
                     if(remaining==0)leave.Set();
                 }
             };
@@ -289,16 +422,24 @@ static class NativeGuard {
             base.OnShown(e);
             registered=RegisterHotKey(Handle,1,3,0x7A);
             Interlocked.Exchange(ref pulse,clock.ElapsedMilliseconds);
+            if(!RegisterHotKey(Handle,2,3,0x41))menu.Items[0].Text="区域截图（快捷键被占用）";
+            if(!RegisterHotKey(Handle,3,3,0x53))menu.Items[1].Text="整屏截图（快捷键被占用）";
+            RegisterHotKey(Handle,4,3,0x20);
             timer.Start();Send("hello");
         }
         protected override void WndProc(ref Message m){
             if(m.Msg==0x312 && m.WParam.ToInt32()==1)leave.Set();
+            if(m.Msg==0x312 && Enabled && shot.Enabled && CanCapture()){
+                int key=m.WParam.ToInt32();
+                if(key==2||key==3)CaptureMonitor(key==2);
+                if(key==4)Fold(!collapsed,false);
+            }
             base.WndProc(ref m);
         }
         protected override void OnFormClosing(FormClosingEventArgs e){
             leave.Set();
             if(!finished && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}
-            if(registered)UnregisterHotKey(Handle,1);
+            for(int key=1;key<=4;key++)UnregisterHotKey(Handle,key);
             base.OnFormClosing(e);
         }
     }
@@ -338,10 +479,18 @@ static class NativeGuard {
                 return Interlocked.Read(ref pulse)>prev && !leave.WaitOne(0)?0:5;
             }
             if(parent.HasExited || !Current().Equals("Default",StringComparison.OrdinalIgnoreCase))return 3;
-            Interlocked.Exchange(ref deadline,clock.ElapsedMilliseconds+120000);
+            var input=new InputInfo{size=8};
+            GetLastInputInfo(ref input);
+            uint last=input.tick;
+            int limit=minutes;
+            Interlocked.Exchange(ref deadline,Limit(clock.ElapsedMilliseconds,limit));
             switched=SwitchDesktop(dest);
             if(!switched)return 6;
             while(!leave.WaitOne(150)){
+                if((GetLastInputInfo(ref input)&&last!=input.tick)||limit!=minutes){
+                    last=input.tick;limit=minutes;
+                    Interlocked.Exchange(ref deadline,Limit(clock.ElapsedMilliseconds,limit));
+                }
                 if(parent.HasExited || clock.ElapsedMilliseconds>=Interlocked.Read(ref deadline)
                    || clock.ElapsedMilliseconds-Interlocked.Read(ref pulse)>2500)break;
                 if(Current()!=target)break;

@@ -4,7 +4,7 @@ from pathlib import Path
 import zipfile
 
 root = Path(__file__).resolve().parent
-dist = root / "dist06a2"
+dist = root
 app = dist / "app"
 runtime = app / "_runtime06"
 for name in ("index.html", "engine.exe", "actions.json"):
@@ -14,8 +14,8 @@ if (runtime / "NativeGuard.exe").read_bytes() != (root / "build/NativeGuard.exe"
     raise RuntimeError("NativeGuard build is out of date")
 release = root / "release"
 release.mkdir(exist_ok=True)
-target = release / "DeskPilot-0.6.0-alpha.2-Windows-x64.zip"
-files = [app / "DeskPilot.exe", dist / "Try-DeskPilot.cmd", *runtime.rglob("*")]
+target = release / "DeskPilot-0.7.0-Windows-x64.zip"
+files = [app / "DeskPilot.exe", *runtime.rglob("*")]
 docs = [root / name for name in ("README.md", "ENGINE-LICENSE", "TEST-REPORT.md")]
 docs.extend((root / "licenses").glob("*"))
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:

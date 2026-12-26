@@ -4,7 +4,7 @@ from pathlib import Path
 Path("work").mkdir(exist_ok=True)
 from playwright.sync_api import sync_playwright
 
-exe = os.environ.get("TEST_EXE", str(Path("dist06a2/app/DeskPilot.exe").resolve()))
+exe = os.environ.get("TEST_EXE", str(Path("app/DeskPilot.exe").resolve()))
 base = Path("work/qa" + str(time.time_ns())).resolve()
 import socket
 
@@ -94,6 +94,21 @@ try:
         page.locator("#nativeCancel").click()
         expect(page.locator("#badge")).to_have_text("人工接管")
         assert tool(c,"run",steps=[dict(op="type_text",text="blocked")]).get("isError")
+        # Exercise opt-in without allowing a real desktop switch.
+        page.evaluate("""() => {
+          window.savedRun=nativeRun
+          window.takes=0
+          nativeRun=async probe=>{if(probe)nativeGo.disabled=false;else window.takes++}
+          localStorage.setItem(pref('quickNative'),'1')
+        }""")
+        page.locator("#fullTake").click()
+        assert page.evaluate("window.takes") == 1
+        page.locator("#nativeCancel").click()
+        page.locator("#fullTake").click(modifiers=["Shift"])
+        assert page.evaluate("window.takes") == 1
+        expect(page.locator("#fastTake")).not_to_be_checked()
+        page.locator("#nativeCancel").click()
+        page.evaluate("() => {nativeRun=window.savedRun}")
         print("native readiness, cancel and MCP rejection PASS")
         page.screenshot(path="work/ui.png")
         print(page.locator("#status").inner_text())

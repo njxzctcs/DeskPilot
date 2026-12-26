@@ -8,8 +8,8 @@ if ($LASTEXITCODE -ne 0) { throw "NativeGuard build failed" }
 python -m PyInstaller --add-binary "$guard;." --noconfirm --clean --onedir --contents-directory _runtime06 --console --distpath build/package --name DeskPilot --hidden-import pystray._win32 --exclude-module numpy --exclude-module tkinter --add-data "$PSScriptRoot\src\engine.exe;." --add-data "$PSScriptRoot\src\index.html;." --add-data "$PSScriptRoot\src\actions.json;." src/main.py
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
-$stage = Join-Path $PSScriptRoot 'dist06a2/app'
+$stage = Join-Path $PSScriptRoot 'app'
+if (Get-Process -Name DeskPilot,NativeGuard,engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$stage\*" }) { throw "DeskPilot is in use. Wait for safe exit before updating." }
 if (Test-Path "$stage/data") { throw "Unexpected data in staging directory" }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -Path "$PSScriptRoot/build/package/DeskPilot/*" -Destination $stage -Recurse -Force
-Copy-Item -LiteralPath "$PSScriptRoot/Try-DeskPilot.cmd" -Destination "$PSScriptRoot/dist06a2/" -Force

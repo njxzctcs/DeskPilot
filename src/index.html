@@ -100,12 +100,12 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 #fullTake{border-color:#15907b;color:#086855}
 @media(max-width:600px){#stage{min-height:94px}#live{gap:4px}}
 </style>
-<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.6 α2</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
+<header><i class="brand"></i><strong>DeskPilot</strong><span class="version">v0.7</span><small id="link">连接中</small><div class="grow"></div><button id="overview" onclick="showOverview()">总览</button><button onclick="help.showModal()">MCP 接入</button><button onclick="cmd('pause_all')">Ⅱ　暂停全部</button></header>
 <main><aside><div class="row"><h3 class="grow">工作空间</h3><button onclick="make.showModal()">＋ 新建</button></div><nav id="list"></nav><p class="muted">只有你能创建、启动和删除工作空间。关闭此页面不会停止桌面。<br><br>隐藏桌面仍可访问本机文件。请仅授权可信客户端。</p></aside>
 <article><div id="board" hidden><div class="row"><h2 class="grow">工作空间总览</h2><small id="counts"></small><button id="bell" onclick="toggleBell()">开启通知</button><button id="layoutBtn" onclick="toggleLayout()">列表</button><button onclick="make.showModal()">新建</button></div><div id="cards"></div></div><section class="empty" id="empty"><h2>创建第一个工作空间</h2><p class="muted">为一个 AI 会话准备独立的 Windows 桌面。</p><button class="primary" onclick="make.showModal()">＋ 新建工作空间</button></section>
 <div id="panel" hidden><div class="bar"><h2 id="title" class="grow"></h2><button id="copyDesk" onclick="copyInstruction(s)">复制 AI 指令</button><span class="tag" id="badge"></span><button id="start" class="primary" onclick="cmd('start')">启动</button><button id="stop" onclick="confirm('停止会强制结束桌面应用，未保存内容可能丢失。继续？')&&cmd('stop')">停止</button><button id="del" class="danger" onclick="confirm('移除工作空间配置？独立浏览器数据仍保存在本地。')&&cmd('delete')">删除</button></div>
 <section class="console"><div class="row"><span id="desc" class="grow"></span><small id="sid"></small></div>
-<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull()">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
+<div id="offlineTip">点击右上方「启动」打开此工作空间。</div><div id="live"><div class="row" style="margin-top:14px"><button data-mode="ai" onclick="cmd('ai')">允许 AI</button><button data-mode="paused" onclick="cmd('paused')">暂停</button><button data-mode="manual" onclick="cmd('manual')">人工接管</button><button id="fullTake" onclick="takeoverFull(event.shiftKey)" title="按住 Shift 点击可恢复切换确认">全屏接管</button><button onclick="cmd('unbind')">撤销绑定</button><span class="grow"></span><select id="kind" onchange="selectView(kind.value)"><option value="screenshot">桌面</option><option value="browser_screenshot">浏览器页面</option></select><select id="density" hidden title="仅校准点击坐标，预览大小请使用下方控件" onchange="stopLive();last=next=0"><option value="0">坐标校准 · 自动</option><option value="0.75">75%</option><option value="1.0">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2.0">200%</option><option value="2.25">225%</option><option value="2.5">250%</option><option value="3.0">300%</option></select><select id="fps" onchange="changeRate()"><option value="0">预览关闭</option><option value="auto" selected>自动帧率</option><option value="1">节能 · 1 FPS</option><option value="3">标准 · 3 FPS</option><option value="6">交互 · 6 FPS</option><option value="15">顺畅 · 15 FPS</option><option value="30">流畅 · 30 FPS</option></select></div>
 <div id="tabs" hidden></div><div id="tools" hidden style="margin-bottom:14px"><div class="row"><input id="url" class="grow" placeholder="https://… 或留空打开浏览器"><button id="webStart" onclick="openWeb()">启动浏览器</button><button onclick="navigate()">转到网址</button><button onclick="launch()">启动 EXE</button><button onclick="cmd('revoke_apps')">撤销应用授权</button></div>
 </div><div class="row previewbar">
 <label>预览大小 <select id="zoom" onchange="resizePreview()"><option value="56">适应窗口</option><option value="40">小</option><option value="28">迷你</option><option value="76">大</option></select></label>
@@ -121,8 +121,9 @@ button,input,select,.previewbar button,.previewbar select{padding:3px 7px}
 <h2 id="nativeTitle">全屏接管 · 原生桌面</h2>
 <p id="nativeName"></p>
 <p>所有显示器将一起切换到该工作空间。进入后可用悬浮工具栏启动 Chrome、管理标签页和启动 EXE。日常桌面暂时不可见。</p>
-<p>点击悬浮栏的「返回原桌面」，或按 <strong>Ctrl + Alt + F11</strong>。120 秒后自动返回。返回后仍需手动允许 AI。</p>
+<p>点击悬浮栏的「返回原桌面」，或按 <strong>Ctrl + Alt + F11</strong>。默认空闲 10 分钟返回，可在悬浮栏「更多」中调整。返回后仍需手动允许 AI。</p>
 <p class="muted">试验功能。请先保存工作。此操作不会共享日常 Chrome 的密码或登录资料。</p>
+<label><input type="checkbox" id="fastTake"> 此工作空间下次预检通过后直接切换全部屏幕。按住 Shift 点击全屏接管可恢复确认。</label>
 <p id="nativeNotice" role="status"></p>
 <div class="row"><button id="nativeCancel" onclick="nativeBox.close()">取消</button>
 <button id="nativeProbe" onclick="nativeRun(true)">重新检查</button>
@@ -182,6 +183,7 @@ async function nativeRun(probe){
  if(nativeKey!==id||s?.mode!=='manual'||s?.revision!==nativeRev){
    nativeBox.close();notify('控制状态已变化，请重新选择工作空间。');return
  }
+ if(!probe)localStorage.setItem(pref("quickNative"),document.getElementById("fastTake").checked?"1":"0")
  nativePending=nativeProbe.disabled=nativeGo.disabled=nativeCancel.disabled=true
  invalidate()
  nativeNotice.textContent=probe?'正在检查返回窗口和快捷键…':'正在接管，按 Ctrl + Alt + F11 返回。'
@@ -201,15 +203,19 @@ async function nativeRun(probe){
    finally{nativePending=nativeProbe.disabled=nativeCancel.disabled=false;fullTake.disabled=!!s?.transition}
  }
 }
-async function takeoverFull(){
+async function takeoverFull(forceConfirm=false){
  if(!s?.online||fullTake.disabled||nativePending)return
  const key=id
  fullTake.disabled=true
  try{
   if(s.mode!=='manual'&&!await cmd('manual',{rev:s.revision}))return
   if(key!==id||s?.mode!=='manual')return
+  if(forceConfirm)localStorage.removeItem(pref('quickNative'))
+  const quick=localStorage.getItem(pref('quickNative'))==='1'
   nativeDialog()
+  document.getElementById('fastTake').checked=quick
   await nativeRun(true)
+  if(quick&&document.getElementById('fastTake').checked&&nativeBox.open&&!nativeGo.disabled&&id===key&&document.hasFocus()&&!document.hidden)await nativeRun(false)
  }finally{fullTake.disabled=!!s?.transition}
 }
 function pref(key){return 'dp3:'+id+':'+key}

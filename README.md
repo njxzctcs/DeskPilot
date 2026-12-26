@@ -1,26 +1,28 @@
-# DeskPilot 0.6.0 Alpha 2 · Windows x64
+# DeskPilot 0.7.0 · Windows x64
 
 本地控制台用于查看多个 Windows 工作空间、接管键鼠操作和管理 MCP 会话。工作空间由用户手动创建、启动、停止和删除。
 
 ## 原生接管（实验）
 
-点击悬浮栏「截图」可截取工具栏所在显示器，隐藏工具栏后复制图片到共享的 Windows 剪贴板，不保存文件。每次接管首次截图需要确认，日常桌面也可粘贴。拖动工具栏可选择另一台显示器。
+点击「截图」或按 Ctrl + Alt + A 拖选区域，双击选区或按 Enter 确认，Esc 或右键取消。Ctrl + Alt + S 截取工具栏所在显示器。隐藏工具栏后复制图片到共享的 Windows 剪贴板，不保存文件。每次接管首次截图需要确认，日常桌面也可粘贴。拖动工具栏可选择另一台显示器。
 
 本功能会将本次 Windows 会话的所有显示器切到同一个隐藏桌面。请先保存日常桌面及工作空间中的内容。实际切换和异常返回还需在物理机器上验证，第一次请用无重要数据的测试页面。
 
-1. 启动试用程序，手动启动工作空间。点击「全屏接管」自动进入人工模式并检查返回组件，不需要提前启动应用。即使取消切换，AI 也保持暂停。
+1. 启动程序，手动启动工作空间。点击「全屏接管」自动进入人工模式并检查返回组件，不需要提前启动应用。即使取消切换，AI 也保持暂停。
 2. 核对名称和 ID 后点击「确认切换全部屏幕」。所有显示器同时切换。不会把日常 Chrome 的密码或登录资料带入工作空间。
 3. 用顶部浮动工具栏管理 Chrome 标签页、前进、后退、刷新、新建、关闭、启动浏览器和打开网址。工具栏每两秒检查一次标签列表。可以拖动标题栏或收起工具栏。
 4. 「启动 EXE」中填写完整路径。默认只启动一次，勾选授权后 AI 才能按程序名启动。「撤销应用授权」取消该空间已保存的程序授权。
-5. 点击「返回原桌面」或按 Ctrl + Alt + F11。120 秒后自动尝试返回。返回后仍需手动允许 AI。若只需单屏预览，请使用预览区「全屏」，按 Esc 退出。
+5. 点击「返回原桌面」或按 Ctrl + Alt + F11。默认键鼠空闲 10 分钟自动返回。返回后仍需手动允许 AI。若只需单屏预览，请使用预览区「全屏」，按 Esc 退出。
 
 原生接管依赖 Windows 自带的 .NET Framework 4.x。构建脚本使用 Framework64 下的 csc.exe 编译 NativeGuard.cs。返回组件没有就绪时取消切换。仅本机管理端提供该操作，MCP 不提供此入口。原生接管不提供独立的第二套键鼠，也不是安全沙箱。
 
-## 试用
+## 接管偏好
 
-解压后双击 `Try-DeskPilot.cmd`，从源码构建时双击 `dist06a2/Try-DeskPilot.cmd`。该入口使用本机端口 8771 和同级的 `beta-data/`。试用空间初始为空，日常版本的登录资料和 MCP 配置保持原样。连接试用版 MCP 时，客户端也要设置 DP_PORT=8771 和 DP_DATA 指向同一个 beta-data 的绝对路径。
+悬浮栏可固定，鼠标移开约 2.5 秒后自动收起。Ctrl + Alt + Space 切换展开状态。「更多」提供 100% 至 200% 五档缩放、应用授权管理和空闲返回设置（2、5、10、30 分钟或关闭）。快捷键被占用时请使用按钮。
 
-直接运行 app 目录中的 EXE 会使用默认端口 8766 和 app 同级的 data。不要让两个版本同时使用相同的端口或资料目录。试用时不要覆盖日常版本。
+勾选快速切换后，此工作空间以后预检通过可直接切换所有显示器。按住 Shift 点击「全屏接管」恢复确认。
+
+解压后运行 app/DeskPilot.exe，沿用 8766 端口及 app 同级的 data。
 
 ## 0.5 新功能
 
@@ -47,10 +49,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
 .\build.ps1
-.\dist06a2\app\DeskPilot.exe
+.\app\DeskPilot.exe
 ```
 
-下文中的程序目录指构建后的 `dist06a2\app`。更新构建前请先停止工作空间、退出程序并备份 app 同级的数据目录。构建脚本仅更新程序文件和试用入口。
+下文中的程序目录指构建后的 `app`。请等待程序安全退出后原位更新。
 
 ## 第一次使用
 
@@ -87,7 +89,7 @@ MCP 工具包括 workspace、observe、run、workflow、help。workspace 参数 
 
 ## 构建和复测
 
-使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 dist06a2/app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
+使用 Windows x64 Python 3.14，安装 requirements.txt 里的依赖后运行 build.ps1，输出 app。tests/ 下的测试使用独立临时数据，均从项目根目录执行。profiletest.py 用本地网页验证并行桌面、输入、截图、断开和重启后 localStorage。qa.py 需要 playwright 和系统 Chrome，验证打包版网页和两个 MCP 进程。native.py 需要用 .NET Framework csc.exe 将 tests/Test.cs 编译为 work/DpTest.exe（/target:winexe）。测试会留下 work 下的测试数据。测试不接触日常浏览器资料。
 
 引擎采用 https://github.com/agent-sh/agent-workspace-windows/releases/tag/v0.3.0 的 Windows x64 发布文件。源码和许可见上游及 ENGINE-LICENSE。SHA-256 为 b440aa2344081d768ac0576df506e882475ba33566496c35ce8ba18a35de246e。请勿直接运行 engine.exe（上游另有安装逻辑）。本程序仅调用其 mcp 子命令。其他依赖许可证见 licenses。
 
