@@ -26,4 +26,4 @@
 
 工具栏后端测试需要先使用 .NET Framework csc.exe 将 tests\Test.cs 编译为 work\DpTest.exe，再运行 python tests/toolbar.py。
 
-截图按钮通过 36 组布局测试、模拟图片 PNG 保存与读回测试及接管预检。未实测物理屏幕截图。
+截图按钮通过 36 组布局测试、模拟剪贴板写入成功及失败测试及接管预检。未实测物理屏幕截图或系统剪贴板粘贴。

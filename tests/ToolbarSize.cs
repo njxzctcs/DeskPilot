@@ -21,11 +21,20 @@ class TestSize{
  if(scale==125&&dpi==1.5f)Console.Error.WriteLine(w+" "+f.ClientSize);
  }
  }
- using(var img=new Bitmap(32,19)){
- var file=(string)t.GetMethod("SaveShot",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{img,"work"});
- using(var check=new Bitmap(file))if(check.Size!=img.Size)throw new Exception("size");
- System.IO.File.Delete(file);
+ foreach(bool fail in new[]{false,true}){
+ var img=new Bitmap(32,19);
+ img.SetPixel(2,3,Color.Blue);
+ bool called=false,done=false;
+ Action<Image> fake=delegate(Image frame){
+ called=true;
+ if(fail)throw new InvalidOperationException();
+ if(System.Threading.Thread.CurrentThread.GetApartmentState()!=System.Threading.ApartmentState.STA||
+ ((Bitmap)frame).GetPixel(2,3).ToArgb()!=Color.Blue.ToArgb())throw new Exception();
+ };
+ Action<bool> finish=delegate(bool ok){done=ok!=fail;};
+ var worker=(System.Threading.Thread)t.GetMethod("CopyFrame",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{img,fake,finish});
+ if(!worker.Join(3000)||!called||!done)throw new Exception("image copy");
  }
- Console.Error.WriteLine("36 layouts and PNG passed");
+ Console.Error.WriteLine("36 layouts + mock clipboard success/failure passed");
  }
 }

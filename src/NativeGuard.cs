@@ -50,18 +50,30 @@ static class NativeGuard {
                 && Interlocked.Read(ref deadline)>clock.ElapsedMilliseconds
                 && dest!=IntPtr.Zero && Name(dest).StartsWith("agentws-dp") && Current()==Name(dest);
         }
-        static string SaveShot(Bitmap frame,string directory){
-            if(String.IsNullOrWhiteSpace(directory))throw new System.IO.IOException();
-            string folder=System.IO.Path.Combine(directory,"DeskPilot");
-            System.IO.Directory.CreateDirectory(folder);
-            string path=System.IO.Path.Combine(folder,"DeskPilot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
-            using(var file=new System.IO.FileStream(path,System.IO.FileMode.CreateNew)){
-                frame.Save(file,System.Drawing.Imaging.ImageFormat.Png);
-            }
-            return path;
+        bool clipboardApproved;
+        static Thread CopyFrame(Bitmap image,Action<Image> write,Action<bool> done){
+            var worker=new Thread(delegate(){
+                bool success=false;
+                using(image){
+                    try{write(image);success=true;}
+                    catch(Exception){}
+                }
+                done(success);
+            });
+            worker.IsBackground=true;
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            return worker;
         }
         void CaptureMonitor(){
             if(!shot.Enabled||!CanCapture())return;
+            if(!clipboardApproved){
+                if(MessageBox.Show(this,"此隐藏桌面与日常桌面共用 Windows 剪贴板。截图将替换当前剪贴板内容，其他桌面也可粘贴。不会保存图片文件。是否允许本次接管期间复制截图？",
+                    "截图到剪贴板",MessageBoxButtons.YesNo,MessageBoxIcon.Information,
+                    MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                clipboardApproved=true;
+            }
+            if(!CanCapture())return;
             shot.Enabled=false;
             var area=Screen.FromControl(this).Bounds;
             var delay=new System.Windows.Forms.Timer{Interval=220};
@@ -74,15 +86,11 @@ static class NativeGuard {
                     using(var g=Graphics.FromImage(frame))
                         g.CopyFromScreen(area.Location,Point.Empty,area.Size);
                     if(!CanCapture()){shot.Enabled=true;return;}
-                    var captured=frame;
-                    ThreadPool.QueueUserWorkItem(delegate{
-                        string result;
-                        try{
-                            using(captured){
-                                SaveShot(captured,Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
-                            }
-                            result="已保存到 图片 / DeskPilot";
-                        }catch{result="截图保存失败，请检查图片目录";}
+                    CopyFrame(frame,delegate(Image image){
+                        if(!CanCapture())throw new InvalidOperationException();
+                        Clipboard.SetImage(image);
+                    },delegate(bool success){
+                        string result=success?"截图已复制 · Ctrl + V 粘贴":"复制失败，请重试";
                         try{BeginInvoke((Action)delegate{Text="DeskPilot · "+result;status.Text=result;shot.Enabled=true;});}
                         catch(InvalidOperationException){}
                     });
