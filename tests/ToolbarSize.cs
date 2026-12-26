@@ -13,11 +13,19 @@ class TestSize{
  t.GetMethod("Fit",flags).Invoke(f,new object[]{new Rectangle(0,0,w,Math.Max(600,w*9/16))});
  var tools=(FlowLayoutPanel)t.GetField("tools",flags).GetValue(f);
  tools.PerformLayout();
+ var shot=(Button)t.GetField("shot",flags).GetValue(f);
+ if(!f.ClientRectangle.Contains(shot.Bounds))throw new Exception("shot");
+
  foreach(Control c in tools.Controls)
  if(!tools.ClientRectangle.Contains(c.Bounds))throw new Exception(w+" "+dpi+" "+scale+" "+c.Text+" "+c.Bounds+" "+tools.ClientRectangle);
  if(scale==125&&dpi==1.5f)Console.Error.WriteLine(w+" "+f.ClientSize);
  }
  }
- Console.Error.WriteLine("36 layouts passed");
+ using(var img=new Bitmap(32,19)){
+ var file=(string)t.GetMethod("SaveShot",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{img,"work"});
+ using(var check=new Bitmap(file))if(check.Size!=img.Size)throw new Exception("size");
+ System.IO.File.Delete(file);
+ }
+ Console.Error.WriteLine("36 layouts and PNG passed");
  }
 }

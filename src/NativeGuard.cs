@@ -43,13 +43,65 @@ static class NativeGuard {
         string selected="", fingerprint="";
         bool busy,dirty,collapsed;
         long refreshAt;
-        Button fold,zoom;
+        Button fold,zoom,shot;
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd,int cmd);
+        bool CanCapture(){
+            return registered && !finished && !leave.WaitOne(0)
+                && Interlocked.Read(ref deadline)>clock.ElapsedMilliseconds
+                && dest!=IntPtr.Zero && Name(dest).StartsWith("agentws-dp") && Current()==Name(dest);
+        }
+        static string SaveShot(Bitmap frame,string directory){
+            if(String.IsNullOrWhiteSpace(directory))throw new System.IO.IOException();
+            string folder=System.IO.Path.Combine(directory,"DeskPilot");
+            System.IO.Directory.CreateDirectory(folder);
+            string path=System.IO.Path.Combine(folder,"DeskPilot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
+            using(var file=new System.IO.FileStream(path,System.IO.FileMode.CreateNew)){
+                frame.Save(file,System.Drawing.Imaging.ImageFormat.Png);
+            }
+            return path;
+        }
+        void CaptureMonitor(){
+            if(!shot.Enabled||!CanCapture())return;
+            shot.Enabled=false;
+            var area=Screen.FromControl(this).Bounds;
+            var delay=new System.Windows.Forms.Timer{Interval=220};
+            delay.Tick+=delegate{
+                delay.Dispose();
+                Bitmap frame=null;
+                try{
+                    if(!CanCapture()){shot.Enabled=true;return;}
+                    frame=new Bitmap(area.Width,area.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                    using(var g=Graphics.FromImage(frame))
+                        g.CopyFromScreen(area.Location,Point.Empty,area.Size);
+                    if(!CanCapture()){shot.Enabled=true;return;}
+                    var captured=frame;
+                    ThreadPool.QueueUserWorkItem(delegate{
+                        string result;
+                        try{
+                            using(captured){
+                                SaveShot(captured,Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+                            }
+                            result="已保存到 图片 / DeskPilot";
+                        }catch{result="截图保存失败，请检查图片目录";}
+                        try{BeginInvoke((Action)delegate{Text="DeskPilot · "+result;status.Text=result;shot.Enabled=true;});}
+                        catch(InvalidOperationException){}
+                    });
+                    frame=null;
+                }catch{Text="DeskPilot · 截图失败";}
+                finally{
+                    if(frame!=null){frame.Dispose();shot.Enabled=true;}
+                    if(!finished)ShowWindow(Handle,4);
+                }
+            };
+            ShowWindow(Handle,0);
+            delay.Start();
+        }
         int percent=125;
         float dpi;
         void Fit(Rectangle bounds){
             SuspendLayout();
             int maxWidth=bounds.Width-40;
-            double scale=Math.Min(dpi*percent/100.0,maxWidth/590.0);
+            double scale=Math.Min(dpi*percent/100.0,maxWidth/640.0);
             int h=(int)Math.Round(42*scale), gap=Math.Max(3,h/9);
             Font=new Font("Microsoft YaHei UI",(float)(15*scale),FontStyle.Regular,GraphicsUnit.Pixel);
             int width=Math.Min(maxWidth,(int)(1480*scale));
@@ -58,7 +110,8 @@ static class NativeGuard {
             fold.SetBounds(back.Right+gap,gap,(int)(74*scale),h);
             zoom.Text=percent+"%";
             zoom.SetBounds(fold.Right+gap,gap,(int)(92*scale),h);
-            status.SetBounds(zoom.Right+gap,gap,Math.Max(0,width-zoom.Right-2*gap),h);
+            shot.SetBounds(zoom.Right+gap,gap,(int)(82*scale),h);
+            status.SetBounds(shot.Right+gap,gap,Math.Max(0,width-shot.Right-2*gap),h);
             status.TextAlign=ContentAlignment.MiddleLeft;
             status.Visible=!collapsed;
             strip.Visible=tools.Visible=!collapsed;
@@ -82,7 +135,7 @@ static class NativeGuard {
             int row=h+gap*2;
             strip.SetBounds(gap,row,width-2*gap,row+SystemInformation.HorizontalScrollBarHeight);
             tools.SetBounds(gap,strip.Bottom,width-2*gap,row*(wrap?2:1)+gap);
-            ClientSize=collapsed?new Size(zoom.Right+gap,row):new Size(width,tools.Bottom);
+            ClientSize=collapsed?new Size(shot.Right+gap,row):new Size(width,tools.Bottom);
             Left=Math.Max(bounds.Left,Math.Min(Left,bounds.Right-Width));
             Top=Math.Max(bounds.Top,Math.Min(Top,bounds.Bottom-Height));
             fingerprint="";
@@ -180,7 +233,8 @@ static class NativeGuard {
                 Fit(Screen.FromControl(this).WorkingArea);
                 refreshAt=0;
             });
-            fold.AutoSize=zoom.AutoSize=false;
+            shot=Make("截图",CaptureMonitor);
+            fold.AutoSize=zoom.AutoSize=shot.AutoSize=false;
             new ToolTip().SetToolTip(zoom,"点击切换工具栏大小：100% / 125% / 150%");
             status.Text="点击百分比调整大小 · 拖动标题栏移动";
             strip.WrapContents=false;strip.AutoScroll=true;
@@ -197,7 +251,7 @@ static class NativeGuard {
                 Make("启动 EXE",StartExe),Make("撤销应用授权",delegate{Send("revoke");})
             });
             foreach(Control c in tools.Controls)if(c is Button)c.AutoSize=false;
-            Controls.AddRange(new Control[]{fold,zoom,status,strip,tools});
+            Controls.AddRange(new Control[]{fold,zoom,shot,status,strip,tools});
             Fit(Screen.PrimaryScreen.WorkingArea);
         }
 
